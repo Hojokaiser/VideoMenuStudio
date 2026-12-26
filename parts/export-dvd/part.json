@@ -1,0 +1,13 @@
+{
+ "id": "export-dvd",
+ "name": "DVD export",
+ "version": "1.2",
+ "about": "Writes a DVD disc image with menus and coloured subtitles",
+ "needs": {
+  "drawing": "1.0",
+  "project": "1.0",
+  "system": "1.0",
+  "screen": "1.0"
+ },
+ "notes": "DVD images without a disc size limit"
+}

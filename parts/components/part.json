@@ -1,0 +1,9 @@
+{
+ "id": "components",
+ "name": "Components",
+ "version": "1.0",
+ "about": "This window and the updates of single parts",
+ "needs": {
+  "system": "1.0"
+ }
+}

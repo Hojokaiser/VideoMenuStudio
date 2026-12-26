@@ -1,0 +1,1124 @@
+{
+ "contract": 1,
+ "functions": [
+  {
+   "name": "window_start",
+   "args": "h: ^Host",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "window_step",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "window_end",
+   "args": "",
+   "returns": "-> int",
+   "released": true
+  },
+  {
+   "name": "add_title",
+   "args": "p: ^Project, t: Title",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "add_videos",
+   "args": "paths: []string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "arrange",
+   "args": "p: ^Project",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "ask_files",
+   "args": "what: Ask",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "backup",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "box",
+   "args": "r: Rect, c: Color, radius: f32 = 0",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "button",
+   "args": "name, label: string, r: Rect, on: bool = false, enabled: bool = true, danger: bool = false, tip: string = \"\"",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "button_by_id",
+   "args": "m: ^Menu, id: string",
+   "returns": "-> ^Button",
+   "released": true
+  },
+  {
+   "name": "check_updates",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "choose_target",
+   "args": "name: string, now: Target, r: Rect, none: string = \"\"",
+   "returns": "-> (Target, bool)",
+   "released": true
+  },
+  {
+   "name": "circle",
+   "args": "p: V2, r: f32, c: Color",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "clock",
+   "args": "ms: int",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "colour_of",
+   "args": "s: string, other: u32",
+   "returns": "-> Color",
+   "released": true
+  },
+  {
+   "name": "components_page",
+   "args": "area: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "components_poll",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "describe",
+   "args": "p: ^Project, t: Target, short: bool = false",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "design_page",
+   "args": "area: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "draw_init",
+   "args": "ren: ^sdl.Renderer",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "draw_list",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "edit_begin",
+   "args": "id: u64, s: ^string, r: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "edit_draw",
+   "args": "r: Rect, size: f32, c: Color, bold: bool = false, centre: bool = false",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "edit_end",
+   "args": "keep: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "edit_keys",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "exists",
+   "args": "p: ^Project, t: Target",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "field",
+   "args": "name: string, s: ^string, r: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "fill",
+   "args": "pts: []V2, c: Color, pic: ^sdl.Texture = nil, at: Rect = Rect{}, src: Rect = Rect{0, 0, 1, 1}",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "flow_page",
+   "args": "r: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "flush",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "forget",
+   "args": "p: ^Project, id: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "frame",
+   "args": "r: Rect, c: Color, width: f32 = 1, radius: f32 = 0",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "frame_begin",
+   "args": "w, h, scale: f32",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "gradient",
+   "args": "r: Rect, top, bottom: Color",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "image",
+   "args": "path: string, r: Rect, radius: f32 = 0",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "install_parts",
+   "args": "paths: []string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "key",
+   "args": "k: sdl.Keycode",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "line",
+   "args": "a, b: V2, c: Color, width: f32 = 1",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "may_leave",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "menu_by_id",
+   "args": "p: ^Project, id: string",
+   "returns": "-> ^Menu",
+   "released": true
+  },
+  {
+   "name": "menu_draw",
+   "args": "m: ^Menu, selected: string, hide: string = \"\"",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "menu_height",
+   "args": "m: Menu",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "new_button",
+   "args": "label: string, to: Target, x, y: f32, w: f32 = 300, h: f32 = 54, size: f32 = 28, thumb: string = \"\"",
+   "returns": "-> Button",
+   "released": true
+  },
+  {
+   "name": "new_menu",
+   "args": "name: string, heading: string = \"\"",
+   "returns": "-> Menu",
+   "released": true
+  },
+  {
+   "name": "node_box",
+   "args": "p: ^Project, id: string",
+   "returns": "-> Rect",
+   "released": true
+  },
+  {
+   "name": "node_of",
+   "args": "t: Target",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "open_project",
+   "args": "path: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "over",
+   "args": "r: Rect",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "owner",
+   "args": "m: Menu",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "page_view",
+   "args": "r: Rect",
+   "returns": "-> (at: V2, k: f32)",
+   "released": true
+  },
+  {
+   "name": "panel",
+   "args": "r: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "paragraph",
+   "args": "s: string, p: V2, w, size: f32, c: Color",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "pop_view",
+   "args": "v: View",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "problems",
+   "args": "p: ^Project",
+   "returns": "-> []string",
+   "released": true
+  },
+  {
+   "name": "project_parse",
+   "args": "data: string",
+   "returns": "-> (p: Project, ok: bool)",
+   "released": true
+  },
+  {
+   "name": "project_save",
+   "args": "p: ^Project, path: string",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "project_text",
+   "args": "p: ^Project, allocator: runtime.Allocator = context.allocator",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "push_view",
+   "args": "cut: Rect, at: V2, zoom: f32",
+   "returns": "-> View",
+   "released": true
+  },
+  {
+   "name": "remember",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "restore",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "save",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "say",
+   "args": "s: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "screen",
+   "args": "p: V2",
+   "returns": "-> V2",
+   "released": true
+  },
+  {
+   "name": "select",
+   "args": "id: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "shade",
+   "args": "r: Rect, radius: f32",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "step_back",
+   "args": "from, to: ^[dynamic]string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "stroke",
+   "args": "pts: []V2, c: Color, width: f32, closed: bool = false",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "swatches",
+   "args": "name: string, s: ^string, r: Rect, colours: []u32",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "take_answers",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "target_of",
+   "args": "p: ^Project, q: Port",
+   "returns": "-> ^Target",
+   "released": true
+  },
+  {
+   "name": "test_page",
+   "args": "area: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "test_start",
+   "args": "at: Target",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "text",
+   "args": "s: string, p: V2, size: f32, c: Color, bold: bool = false, maxw: f32 = 0, align: Align = .Left",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "text_width",
+   "args": "s: string, size: f32, bold: bool = false",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "title_by_id",
+   "args": "p: ^Project, id: string",
+   "returns": "-> ^Title",
+   "released": true
+  },
+  {
+   "name": "title_height",
+   "args": "t: Title",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "update_all",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "wake",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "templates_add",
+   "args": "path: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "templates_open",
+   "args": "on: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "templates_page",
+   "args": "area: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "templates_shown",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "design_drop",
+   "args": "path: string, at: V2",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "edit_several",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "is_clip",
+   "args": "path: string",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "is_image",
+   "args": "path: string",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "item_ask",
+   "args": "id: string, clip: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "item_by_id",
+   "args": "m: ^Menu, id: string",
+   "returns": "-> (q: Item, ok: bool)",
+   "released": true
+  },
+  {
+   "name": "item_file",
+   "args": "m: ^Menu, id, path: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "item_layer",
+   "args": "m: ^Menu, id: string, up: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "item_put",
+   "args": "m: ^Menu, q: Item",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "item_remove",
+   "args": "m: ^Menu, id: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "item_text",
+   "args": "m: ^Menu, id: string",
+   "returns": "-> ^string",
+   "released": true
+  },
+  {
+   "name": "items_draw",
+   "args": "m: ^Menu, hide: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "items_of",
+   "args": "m: ^Menu",
+   "returns": "-> []Item",
+   "released": true
+  },
+  {
+   "name": "items_poll",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "line_x",
+   "args": "q: Item, s: string",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "text_lines",
+   "args": "s: string, size: f32, bold: bool, w: f32",
+   "returns": "-> []Text_Line",
+   "released": true
+  },
+  {
+   "name": "image_faded",
+   "args": "path: string, r: Rect, radius, alpha: f32",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "play_end",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "play_start",
+   "args": "id: string, forever: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "play_time",
+   "args": "m: ^Menu",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "pose_part",
+   "args": "m: ^Menu, o: json.Object, n: int, t: f32",
+   "returns": "-> Pose",
+   "released": true
+  },
+  {
+   "name": "pose_push",
+   "args": "p: Pose, r: Rect",
+   "returns": "-> View",
+   "released": true
+  },
+  {
+   "name": "raw_number",
+   "args": "o: json.Object, k: string",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "raw_text",
+   "args": "o: json.Object, k: string",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "raw_copy",
+   "args": "o: json.Object, temp: bool",
+   "returns": "-> json.Object",
+   "released": true
+  },
+  {
+   "name": "export_busy",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "export_dvd_engine",
+   "args": "",
+   "returns": "-> []u8",
+   "released": true
+  },
+  {
+   "name": "export_mkv_engine",
+   "args": "",
+   "returns": "-> []u8",
+   "released": true
+  },
+  {
+   "name": "export_open",
+   "args": "on: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "export_page",
+   "args": "area: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "export_result",
+   "args": "",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "export_shown",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "export_to",
+   "args": "path: string, dvd: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "dvd_busy",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "dvd_clone",
+   "args": "folder: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "dvd_file",
+   "args": "path: string",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "dvd_open",
+   "args": "on: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "dvd_open_project",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "dvd_page",
+   "args": "area: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "dvd_read",
+   "args": "path: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "dvd_result",
+   "args": "",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "dvd_shown",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "add_row",
+   "args": "m: ^Menu, label: string, to: Target",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "background_draw",
+   "args": "m: ^Menu",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "background_file",
+   "args": "path: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "backgrounds_draw",
+   "args": "",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "backgrounds_open",
+   "args": "id: string, movie: bool",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "backgrounds_shown",
+   "args": "",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "card_delete",
+   "args": "p: ^Project, id: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "click",
+   "args": "id: u64, r: Rect",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "clip_show",
+   "args": "path: string, r: Rect",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "flow_area",
+   "args": "p: ^Project, id: string",
+   "returns": "-> Rect",
+   "released": true
+  },
+  {
+   "name": "flow_cards",
+   "args": "p: ^Project, id: string",
+   "returns": "-> []string",
+   "released": true
+  },
+  {
+   "name": "flow_connect",
+   "args": "p: ^Project, only: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "flow_delete",
+   "args": "p: ^Project, id: string",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "flow_drop",
+   "args": "p: ^Project, id: string, mouse: V2",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "flow_main",
+   "args": "p: ^Project, id: string",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "flow_move",
+   "args": "p: ^Project, id: string, by: int",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "flow_of",
+   "args": "p: ^Project, id: string",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "flow_place",
+   "args": "p: ^Project, id: string, mouse: V2",
+   "returns": "-> (index: int, on: bool)",
+   "released": true
+  },
+  {
+   "name": "flows_sort",
+   "args": "p: ^Project",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "hex_text",
+   "args": "c: u32",
+   "returns": "-> string",
+   "released": true
+  },
+  {
+   "name": "loop_of",
+   "args": "m: ^Menu",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "media_size",
+   "args": "path: string",
+   "returns": "-> (w, h, seconds: f32)",
+   "released": true
+  },
+  {
+   "name": "name_before",
+   "args": "a, b: string",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "own_flow",
+   "args": "p: ^Project, t: ^Title",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "sparks_draw",
+   "args": "m: ^Menu",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "stack_again",
+   "args": "m: ^Menu",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "stacked",
+   "args": "m: ^Menu",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "template_pictures",
+   "args": "",
+   "returns": "-> []string",
+   "released": true
+  },
+  {
+   "name": "flow_return",
+   "args": "p: ^Project, t: Title",
+   "returns": "-> bool",
+   "released": true
+  },
+  {
+   "name": "properties",
+   "args": "whole: Rect",
+   "returns": "",
+   "released": true
+  },
+  {
+   "name": "toolbox",
+   "args": "r: Rect, held: string, busy: bool",
+   "returns": "-> (press: string, twice: bool)",
+   "released": true
+  },
+  {
+   "name": "toolbox_width",
+   "args": "",
+   "returns": "-> f32",
+   "released": true
+  },
+  {
+   "name": "thanks_draw",
+   "args": "area: Rect",
+   "returns": "",
+   "released": true
+  }
+ ],
+ "state": {
+  "Gr": [
+   "ren:        ^sdl.Renderer,",
+   "faces:      [Face][]u8,",
+   "k:          f32,",
+   "o:          V2,",
+   "clip:       Rect,",
+   "verts:      [dynamic]sdl.Vertex,",
+   "idx:        [dynamic]i32,",
+   "tex, atlas: ^sdl.Texture,",
+   "shelf:      struct {x, y, h: i32},",
+   "fonts:      [Face]stbtt.fontinfo,",
+   "glyphs:     map[Glyph_Key]Glyph,",
+   "pictures:   map[string]Picture,",
+   "loads:      int,",
+   "more:       bool,"
+  ],
+  "Ui": [
+   "mouse, press_at:                      V2,",
+   "down, pressed, released, double, right: bool,",
+   "wheel:                                V2,",
+   "ctrl, shift:                          bool,",
+   "keys:                                 [dynamic]sdl.Keycode,",
+   "typed:                                strings.Builder,",
+   "active:                               u64,",
+   "cursor:                               sdl.SystemCursor,",
+   "",
+   "focus:                                u64,",
+   "text:                                 ^string,",
+   "buf:                                  [dynamic]rune,",
+   "caret, mark:                          int,",
+   "field:                                Rect,",
+   "",
+   "list:                                 u64,",
+   "list_at:                              Rect,",
+   "list_scroll:                          f32,",
+   "in_list:                              bool,",
+   "tip:                                  string,",
+   "again:                                bool,"
+  ],
+  "Flow": [
+   "at:       V2,",
+   "zoom:     f32,",
+   "fitted:   bool,",
+   "drag:     Drag,",
+   "from:     V2,",
+   "mouse0:   V2,",
+   "moved:    bool,",
+   "port:     Port,",
+   "port_at:  V2,",
+   "edges:    [dynamic]Edge,"
+  ],
+  "Design": [
+   "drag:       enum {None, Move, Size},",
+   "grab, was:  V2,",
+   "moved:      bool,",
+   "grid, snap: bool,",
+   "step:       f32,",
+   "lines:      [dynamic]f32,"
+  ],
+  "Test": [
+   "on: bool,",
+   "at: Target,",
+   "sel: int,",
+   "path: [dynamic]string,"
+  ],
+  "Inbox": [
+   "lock: sync.Mutex,",
+   "titles: [dynamic]Title,",
+   "errors: [dynamic]string,",
+   "busy: int,"
+  ],
+  "App": [
+   "win:          ^sdl.Window,",
+   "size:         V2,",
+   "p:            Project,",
+   "path:         string,",
+   "undo, redo:   [dynamic]string,",
+   "dirty:        bool,",
+   "page:         Page,",
+   "sel, button:  string,",
+   "picked:       struct {id: u64, to: Target},",
+   "message:      string,",
+   "message_till: u64,",
+   "quit:         bool,",
+   "files:        struct {lock: sync.Mutex, what: Ask, paths: [dynamic]string},",
+   "more:         int,",
+   "code:         int,"
+  ],
+  "Script": [
+   "on: bool,",
+   "lines: [dynamic]string,",
+   "wait: u64,",
+   "shot: string,"
+  ]
+ },
+ "types": [
+  {
+   "Button": [
+    "raw:              json.Object,",
+    "id, label, thumb: string,",
+    "target:           Target,",
+    "x, y, w, h, size: f32,"
+   ],
+   "Item": [
+    "raw:                         json.Object,",
+    "kind:                        Item_Kind,",
+    "id, text, path, color, align: string,",
+    "x, y, w, h, size:            f32,",
+    "radius, opacity:             f32,",
+    "start, length:               f32,",
+    "bold:                        bool,"
+   ],
+   "Menu": [
+    "raw:                                                       json.Object,",
+    "id, name, heading, bg_color, accent, fg, bg_image, bg_video: string,",
+    "heading_size, heading_y:                                   f32,",
+    "hub:                                                       bool,",
+    "timeout:                                                   Target,",
+    "buttons:                                                   [dynamic]Button,"
+   ],
+   "Title": [
+    "raw:                         json.Object,",
+    "id, name, path, size, thumb: string,",
+    "duration:                    int,",
+    "chapters:                    [dynamic]Chapter,",
+    "end:                         Target,"
+   ],
+   "Project": [
+    "raw:    json.Object,",
+    "first:  Target,",
+    "menus:  [dynamic]Menu,",
+    "titles: [dynamic]Title,",
+    "pos:    map[string]V2,"
+   ]
+  },
+  [
+   "V2 :: [2]f32",
+   "Rect :: struct {x, y, w, h: f32}",
+   "Color :: [4]f32",
+   "ATLAS :: 2048",
+   "Face :: enum u8 {Regular, Bold, Fallback}",
+   "Glyph_Key :: struct {face: Face, px: u16, ch: rune}",
+   "Glyph :: struct {uv: Rect, off, size: V2, adv: f32}",
+   "Picture :: struct {tex: ^sdl.Texture, w, h: f32}",
+   "View :: struct {k: f32, o: V2, clip: Rect}",
+   "Align :: enum {Left, Centre, Right}",
+   "PAGE_W :: 1024",
+   "PAGE_H :: 576",
+   "MAX_BUTTONS :: 18",
+   "NODE_W :: 290",
+   "HEAD :: 34",
+   "THUMB :: 160",
+   "ROW :: 28",
+   "TOP :: 140",
+   "Kind :: enum {None, Menu, Title, Stop}",
+   "Target :: struct {kind: Kind, id: string, chapter: int}",
+   "Item_Kind :: enum {Text, Image, Clip, Shape}",
+   "Pose :: struct {d: V2, k, a: f32} // moved by, size, visible 0 to 1",
+   "Text_Line :: struct {from, to: int} // bytes of a text",
+   "Chapter :: struct {raw: json.Object, name, thumb: string, start: int}",
+   "STOP :: Target{kind = .Stop}",
+   "Choice :: struct {name: string, to: Target}",
+   "Port_Kind :: enum {None, Start, Button, Timeout, End}",
+   "Port :: struct {kind: Port_Kind, node, button: string}",
+   "Edge :: struct {port: Port, to: Target, a, b: V2, linked: bool}",
+   "Drag :: enum {None, Pan, Card, Link, Chip}",
+   "Page :: enum {Flow, Design, Components}",
+   "Ask :: enum {Open, Save, Video, Picture, Part}"
+  ]
+ ]
+}

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video Menu Studio</title>
+<meta name="description" content="Put a real, clickable menu in your own videos: in an MKV file, a file for your TV, or a DVD. Free, for Linux and Windows.">
+<meta property="og:title" content="Video Menu Studio">
+<meta property="og:description" content="Put a real, clickable menu in your own videos.">
+<meta property="og:image" content="https://hojokaiser.github.io/VideoMenuStudio/page/share.jpg">
+<meta property="og:url" content="https://hojokaiser.github.io/VideoMenuStudio/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0d2d38">
+<link rel="icon" href="page/icon.svg">
+<style>
+@font-face{font-family:Lato;src:url(page/Lato-Regular.ttf);font-weight:400;font-display:swap}
+@font-face{font-family:Lato;src:url(page/Lato-Bold.ttf);font-weight:700;font-display:swap}
+:root{color-scheme:light;--deep:#0d2d38;--sea:#14505f;--sand:#ffe3c2;--coral:#f0694b;--sun:#ffb347;--ink:#12262e}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.55 Lato,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1{font-size:clamp(36px,5vw,60px);line-height:1.04;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(30px,3.8vw,48px);line-height:1.08;letter-spacing:-.02em;text-wrap:balance}
+h3{font-size:22px;line-height:1.25}
+p{max-width:60ch}
+a{color:inherit}
+img{display:block;max-width:100%;height:auto}
+:focus-visible{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 3px var(--deep)}
+.band{padding:clamp(52px,7.5vw,104px) max(5vw,18px)}
+.in{max-width:1220px;margin:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:9px;background:var(--deep);color:#fff;font-weight:700;text-decoration:none}
+.btn:hover{background:#1c5668}
+
+/* the top of the page is a menu that works */
+.top{position:relative;background:var(--deep);color:#fff;overflow:hidden;display:grid;min-height:min(860px,100svh)}
+.film,.film img{position:absolute;inset:0;width:100%;height:100%}
+.film img{object-fit:cover;object-position:72% 100%;opacity:0;transition:opacity .7s}
+.film img.on{opacity:1}
+.play .film img.on{animation:drift 14s linear both}
+@keyframes drift{to{transform:scale(1.12)}}
+.top::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#0a222bd9,#0a222b8c 42%,#0a222b00 72%),linear-gradient(#0a222b99,#0a222b00 22%)}
+.top .in{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;padding:0 max(5vw,18px);margin:0 auto;max-width:calc(1220px + 10vw)}
+nav{display:flex;align-items:center;gap:26px;padding-block:18px}
+nav b{display:flex;align-items:center;gap:11px;font-size:19px;margin-right:auto}
+nav a{text-decoration:none;padding-block:10px;font-size:16px}nav a:hover{text-decoration:underline}
+.words{margin-block:auto 0;padding-top:32px;max-width:640px}
+.words p{margin-top:18px;font-size:19px;text-shadow:0 1px 8px #0a222b}
+.menu{margin-block:30px auto;padding-bottom:44px;min-height:296px}
+.menu div{display:grid;gap:12px;width:min(330px,100%)}
+.menu button{appearance:none;min-height:54px;padding:0 20px;border:2px solid #ffffff61;border-radius:9px;background:#0a1a21a8;color:#fff;font:700 20px Lato,system-ui,sans-serif;cursor:pointer}
+.menu button.at{background:var(--sun);border-color:var(--sun);color:#20160a}
+.menu button:focus-visible{outline:0;box-shadow:0 0 0 4px #ffffff80}
+.menu .scenes{grid-template-columns:repeat(3,minmax(0,1fr));width:min(620px,100%)}
+.scenes button.pic{padding:0;min-height:0;overflow:hidden;font-size:15px;display:block;line-height:1.2}
+.scenes button.pic img{width:100%;aspect-ratio:16/9;object-fit:cover}
+.scenes button.pic span{display:block;padding:8px 4px}
+.scenes button.wide{grid-column:1/-1;min-height:46px;font-size:17px}
+.now{font-size:22px;font-weight:700;text-shadow:0 1px 8px #0a222b}
+.time{height:6px;border-radius:3px;background:#ffffff4d;overflow:hidden}.time i{display:block;height:100%;background:var(--sun);width:0}
+.hint{font-size:15px;margin-top:14px;text-shadow:0 1px 6px #0a222b,0 0 2px #0a222b}
+
+.kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:40px}
+.kinds section{padding:clamp(22px,2.6vw,34px);border-radius:14px;display:grid;gap:14px;align-content:start}
+.kinds h3{font-size:30px}
+.kinds dl{display:grid;gap:12px;margin-top:6px}.kinds dt{font-size:15px;opacity:.85}.kinds dd{font-weight:700}
+.k1{background:var(--sea);color:#fff}.k2{background:var(--sun);color:#2a1a05}.k3{background:var(--sand)}
+.two{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:36px 60px;align-items:center}
+.two.flip{grid-template-columns:minmax(0,8fr) minmax(0,4fr)}
+.txt{display:grid;gap:18px}
+.shot{border-radius:12px;box-shadow:0 26px 60px #0a222b59}
+.txt ul{padding:0;list-style:none;display:grid;gap:10px}
+.txt li{padding-left:24px;position:relative}.txt li::before{content:"";position:absolute;left:0;top:.5em;width:11px;height:11px;border-radius:50%;background:var(--coral)}
+.sand{background:var(--sand)}.deep{background:var(--deep);color:#fff}.deep li::before{background:var(--sun)}
+.more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 48px;margin-top:36px}.more p{margin-top:8px}
+
+.get{background:var(--coral);color:#200b05;padding:0}
+#coffee{padding:clamp(36px,5vw,64px) max(5vw,18px);background:var(--sun);color:#2a1a05}
+#coffee .in{display:flex;flex-wrap:wrap;gap:20px 48px;align-items:center;justify-content:space-between}
+#coffee p{margin-top:10px}#coffee .btn{min-height:58px;font-size:19px;padding-inline:30px}
+#download{padding:clamp(36px,5vw,72px) max(5vw,18px) clamp(52px,7vw,96px)}
+.files{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:28px}
+.files section{background:#fff;border-radius:14px;padding:clamp(20px,2.6vw,32px)}
+.files h3{font-size:26px}
+.file{display:grid;grid-template-columns:1fr auto;gap:2px 18px;align-items:center;padding-top:18px;margin-top:18px;border-top:1px solid #0d2d3826}
+.file p{font-size:16px}.file .btn{grid-column:2;grid-row:1/3}
+.note{margin-top:24px}
+footer{background:var(--deep);color:#dbe8ec;font-size:16px}footer .in{display:grid;gap:12px}footer p{max-width:90ch}
+@media(max-width:900px){.two,.two.flip,.files,.kinds{grid-template-columns:minmax(0,1fr)}.more{grid-template-columns:minmax(0,1fr)}.two.flip .shot{order:2}nav a.x{display:none}.top::before{background:linear-gradient(#0a222bb3,#0a222b66 45%,#0a222b80)}}
+@media(max-width:520px){body{font-size:16px}.words p{font-size:17px}.scenes button.pic{font-size:13px}.menu button{font-size:18px}.file{grid-template-columns:1fr}.file .btn{grid-column:1;grid-row:auto;margin-top:10px}#coffee .btn{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="film" id="film" aria-hidden="true"><img class="on" src="page/openwater.svg" alt=""></div>
+  <div class="in">
+    <nav aria-label="Main"><b><img src="page/icon.svg" width="36" height="36" alt="">Video Menu Studio</b><a class="x" href="#makes">What it makes</a><a class="x" href="#design">Design</a><a class="x" href="#coffee">Buy me a coffee</a><a href="#download">Download</a></nav>
+    <div class="words"><h1>Put a real menu in your own videos</h1>
+      <p>Play, pick a scene, go back: like a DVD, but in one MKV file. This menu works, so try it.</p></div>
+    <div class="menu" id="menu"><div><button type="button" class="at">Play</button></div></div>
+  </div>
+</header>
+
+<main>
+<section class="band" id="makes"><div class="in">
+  <h2>One project, three places to watch it</h2>
+  <div class="kinds">
+    <section class="k1"><h3>MKV file</h3><p>One video file with its menu inside.</p><dl><div><dt>Menus work in</dt><dd>VLC on a computer</dd></div><div><dt>Picture</dt><dd>Your original, copied without any loss</dd></div><div><dt>In other players</dt><dd>The film starts without the menu</dd></div></dl></section>
+    <section class="k2"><h3>TV file</h3><p>A DVD image of any size, for the remote.</p><dl><div><dt>Menus work in</dt><dd>VLC on Android TV, from a USB drive</dd></div><div><dt>Picture</dt><dd>DVD resolution</dd></div><div><dt>New</dt><dd>Checked with VLC on a computer, not yet on a real TV</dd></div></dl></section>
+    <section class="k3"><h3>DVD disc</h3><p>An image to burn on a 4.7 or 8.5 GB disc.</p><dl><div><dt>Menus work in</dt><dd>DVD players and VLC</dd></div><div><dt>Picture</dt><dd>DVD resolution, PAL or NTSC</dd></div><div><dt>Subtitles</dt><dd>In colour, as close as a DVD allows</dd></div></dl></section>
+  </div>
+</div></section>
+
+<section class="band deep"><div class="in two">
+  <div class="txt"><h2>See where every button goes</h2>
+    <p>Add a film and its menu is made for you, with a scene page from its chapters. Each film gets its own row, and lines show what leads where.</p>
+    <ul><li>Drag a dot to connect a button to a page, a film or a chapter</li><li>Auto connect finds a place for loose buttons</li><li>Test clicks through it all before you export</li></ul></div>
+  <img class="shot" src="page/flow.webp" width="1360" height="820" loading="lazy" alt="The Flow page: two films, each with a menu, a scene page and lines between them">
+</div></section>
+
+<section class="band sand" id="design"><div class="in two flip">
+  <img class="shot" src="page/design.webp" width="1360" height="820" loading="lazy" alt="Menu design: a toolbox on the left, a menu page in the middle and its properties on the right">
+  <div class="txt"><h2>Drag it in, double-click, type</h2>
+    <p>Buttons, text, pictures and moving clips come from a toolbox. Everything you select shows its settings beside the page.</p>
+    <ul><li>Grid and snapping keep things straight</li><li>Fade, slide or pop up, with one click</li><li>Snow, stars or a video as background</li></ul></div>
+</div></section>
+
+<section class="band"><div class="in two">
+  <div class="txt"><h2>Start with a finished look</h2>
+    <p>Twelve templates, shown with your own page. Use one on a single page, one film or everything, and save your own designs next to them.</p></div>
+  <img class="shot" src="page/templates.webp" width="1360" height="820" loading="lazy" alt="Templates such as Cinema, Night sky, Winter, Neon and Old film, each shown with the same menu">
+</div>
+<div class="in more">
+  <div><h3>Bring in an old DVD</h3><p>Its pages, button places and links become a project you can change. Copy-protected discs don't open.</p></div>
+  <div><h3>Your films stay untouched</h3><p>Every export is a new file. Open an exported MKV again to change its menu.</p></div>
+  <div><h3>Nothing else to install</h3><p>The video tools are included. You only need VLC to watch the menus on a computer.</p></div>
+</div></section>
+
+<div class="get">
+<section id="coffee"><div class="in">
+  <div><h2>Buy me a coffee</h2><p>Video Menu Studio is free and stays free. If you like it, you can say thanks with a coffee through PayPal.</p></div>
+  <a class="btn" href="https://paypal.me/hojokaiser">Buy me a coffee</a>
+</div></section>
+<section id="download"><div class="in">
+  <h2>Download</h2><p id="ver" style="margin-top:10px">Free, with no account.</p>
+  <div class="files">
+    <section><h3>Windows</h3>
+      <div class="file"><strong>Installer</strong><p>About 61 MB</p><a class="btn" data-f="-setup\.exe$" href="https://github.com/Hojokaiser/VideoMenuStudio/releases/latest">Get the installer</a></div>
+      <div class="file"><strong>Portable</strong><p>For the PortableApps.com menu or a USB stick, about 61 MB</p><a class="btn" data-f="\.paf\.exe$" href="https://github.com/Hojokaiser/VideoMenuStudio/releases/latest">Get the portable app</a></div>
+    </section>
+    <section><h3>Linux</h3>
+      <div class="file"><strong>Flatpak</strong><p>About 8 MB, plus the GNOME runtime if you don't have it</p><a class="btn" data-f="\.flatpak$" href="https://github.com/Hojokaiser/VideoMenuStudio/releases/latest">Get the Flatpak</a></div>
+      <div class="file"><strong>AppImage</strong><p>One file, nothing to install, about 94 MB</p><a class="btn" data-f="\.AppImage$" href="https://github.com/Hojokaiser/VideoMenuStudio/releases/latest">Get the AppImage</a></div>
+    </section>
+  </div>
+  <p class="note">Still new: the Windows version hasn't been tried on a real Windows PC yet, nor a burned disc in a DVD player. Windows may warn you, because the files aren't signed. If something doesn't work, please <a href="https://github.com/Hojokaiser/VideoMenuStudio/issues">tell us</a>.</p>
+</div></section>
+</div>
+</main>
+
+<footer class="band"><div class="in">
+  <p><a href="https://github.com/Hojokaiser/VideoMenuStudio">Source code</a> · <a href="https://github.com/Hojokaiser/VideoMenuStudio/releases">All versions</a> · <a href="https://github.com/Hojokaiser/VideoMenuStudio/issues">Report a problem</a> · GPL-3.0 licence</p>
+  <p>Built with Odin, SDL, FFmpeg, Python, Pillow and the Lato font. The film on this page is made up. VLC belongs to VideoLAN and PortableApps.com to Rare Ideas; neither made or approved this program.</p>
+</div></footer>
+
+<script>
+{
+const $=i=>document.getElementById(i),menu=$('menu'),film=$('film'),top=$('top');
+const S=[['firstlight','First light'],['harbour','The harbour'],['openwater','Open water'],['storm','The storm'],['lighthouse','The lighthouse'],['home','Home']];
+let at=0,timer,playing=false;
+function show(n){
+  const src=`page/${n}.svg`,old=film.querySelector('.on');
+  if(old&&old.getAttribute('src')==src)return;
+  const i=new Image();i.alt='';i.src=src;film.append(i);
+  i.decode().catch(()=>{}).then(()=>{if(old)old.classList.remove('on');i.classList.add('on');setTimeout(()=>{for(const x of [...film.children])if(!x.classList.contains('on'))x.remove()},800)});
+}
+function pick(i,focus){const b=menu.querySelectorAll('button');at=Math.max(0,Math.min(b.length-1,i));b.forEach((x,k)=>x.classList.toggle('at',k==at));if(focus)b[at].focus({preventScroll:true})}
+function page(html,does,start,focus){
+  menu.innerHTML=html;
+  menu.querySelectorAll('button').forEach((b,i)=>{b.onclick=()=>does[i]();b.onmouseenter=()=>pick(i);b.onfocus=()=>pick(i)});
+  pick(start||0,focus);
+}
+const stop=()=>{clearTimeout(timer);playing=false;top.classList.remove('play')};
+const button=(t,c='')=>`<button type="button"${c}>${t}</button>`;
+function home(i,focus=true){
+  stop();show('openwater');
+  page(`<div>${button('Play')}${button('Scenes')}${button('Download')}</div><p class="hint">Click, or press Tab and use the arrow keys.</p>`,[()=>play(0),scenes,()=>location.hash='#download'],i,focus);
+}
+function scenes(){
+  stop();
+  page(`<div class="scenes">${S.map(([f,n])=>`<button type="button" class="pic"><img src="page/${f}.svg" width="320" height="180" alt=""><span>${n}</span></button>`).join('')}${button('Main menu',' class="wide"')}</div>`,[...S.map((_,i)=>()=>play(i)),()=>home(1)],0,true);
+}
+function play(i,focus=true){
+  stop();playing=true;top.classList.add('play');show(S[i][0]);
+  page(`<div><p class="now" aria-live="polite">${S[i][1]}</p><div class="time"><i></i></div>${button('Next scene')}${button('Back to the menu')}</div>`,[()=>i<S.length-1?play(i+1):home(0),()=>home(0)],0,focus);
+  menu.querySelector('.time i').animate([{width:i/S.length*100+'%'},{width:(i+1)/S.length*100+'%'}],{duration:7000,fill:'forwards'});
+  timer=setTimeout(()=>{const f=menu.contains(document.activeElement);i<S.length-1?play(i+1,f):home(0,f)},7000);   // by itself: never take the keyboard
+}
+menu.onkeydown=e=>{
+  const w=menu.querySelector('.scenes')?3:1,k={ArrowUp:-w,ArrowDown:w,ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(k){e.preventDefault();pick(at+k,true)}else if(e.key=='Escape')home(0);
+};
+home(0,false);
+// the newest files, straight from GitHub; without an answer the buttons open the release page
+fetch('https://api.github.com/repos/Hojokaiser/VideoMenuStudio/releases/latest').then(r=>r.ok?r.json():null).then(d=>{
+  if(!d||!d.assets)return;
+  for(const a of document.querySelectorAll('[data-f]')){const f=d.assets.find(x=>new RegExp(a.dataset.f).test(x.name));if(f)a.href=f.browser_download_url}
+  $('ver').textContent=`Version ${d.tag_name.replace(/^v/,'')}. Free, with no account.`;
+}).catch(()=>{});
+}
+</script>
+</body>
+</html>

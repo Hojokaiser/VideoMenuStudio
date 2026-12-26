@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="@name@" Publisher="@publisher@" Version="@version@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Video Menu Studio</DisplayName>
+    <PublisherDisplayName>@publisherDisplayName@</PublisherDisplayName>
+    <Description>Clickable menus for MKV files and DVDs</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="VideoMenuStudio" Executable="Video Menu Studio.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Video Menu Studio" Description="Clickable menus for MKV files and DVDs" BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="videomenustudioproject">
+            <uap:DisplayName>Video Menu Studio project</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.menustudio</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -1,0 +1,10 @@
+{
+ "id": "drawing",
+ "name": "Drawing",
+ "version": "1.1",
+ "about": "Draws menu pages and animations",
+ "needs": {
+  "system": "1.0"
+ },
+ "notes": "Text, images, clips and shapes, each with its own animation"
+}

@@ -1,0 +1,18 @@
+{
+ "id": "window",
+ "name": "Main window",
+ "version": "1.0",
+ "about": "Opening, saving and undo",
+ "needs": {
+  "components": "1.0",
+  "design": "1.0",
+  "export": "1.0",
+  "export-mkv": "1.0",
+  "drawing": "1.0",
+  "flow": "1.0",
+  "panel": "1.0",
+  "project": "1.0",
+  "screen": "1.0",
+  "test": "1.0"
+ }
+}

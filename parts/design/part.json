@@ -1,0 +1,12 @@
+{
+ "id": "design",
+ "name": "Menu design",
+ "version": "1.0",
+ "about": "The Menu design page: grid, aligning, editing",
+ "needs": {
+  "drawing": "1.0",
+  "project": "1.0",
+  "screen": "1.0",
+  "system": "1.0"
+ }
+}

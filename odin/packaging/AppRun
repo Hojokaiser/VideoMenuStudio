@@ -1,0 +1,8 @@
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+case "$1" in
+  --install) exec "$here/usr/app/install.sh" ;;
+  --remove) exec "$here/usr/app/install.sh" --remove ;;
+esac
+export LD_LIBRARY_PATH="$here/usr/app/lib"    # only SDL and what it needs is in there
+exec "$here/usr/app/video-menu-studio" "$@"

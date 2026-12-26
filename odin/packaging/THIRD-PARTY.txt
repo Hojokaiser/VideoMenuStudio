@@ -1,0 +1,16 @@
+Video Menu Studio is delivered together with these programs and libraries. Each keeps its own licence.
+
+SDL 3   zlib licence   https://libsdl.org
+stb_image, stb_truetype and stb_rect_pack   public domain or MIT   https://github.com/nothings/stb
+Odin's runtime and core library   zlib licence   https://odin-lang.org
+FFmpeg with x264 and x265   GPL-2.0-or-later / GPL-3.0-or-later   https://ffmpeg.org  https://www.videolan.org/developers/x264.html
+Python   PSF-2.0   https://www.python.org
+Pillow   MIT-CMU   https://python-pillow.org
+Lato fonts   SIL Open Font License 1.1
+DejaVu fonts   Bitstream Vera licence
+
+FFmpeg and Python run as separate programs. Which builds were used, and where their source code is:
+  Flatpak    the GNOME runtime from https://flathub.org
+  AppImage   conda-forge, https://conda-forge.org
+  Windows    MSYS2, https://packages.msys2.org
+The licence texts are in the "licenses" folder.

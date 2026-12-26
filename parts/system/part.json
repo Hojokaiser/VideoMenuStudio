@@ -1,0 +1,7 @@
+{
+ "id": "system",
+ "name": "System",
+ "version": "1.0",
+ "about": "Settings, fonts, and finding FFmpeg and VLC",
+ "needs": {}
+}

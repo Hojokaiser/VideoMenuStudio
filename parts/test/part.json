@@ -1,0 +1,11 @@
+{
+ "id": "test",
+ "name": "Test",
+ "version": "1.0",
+ "about": "Click through the menus in the app",
+ "needs": {
+  "drawing": "1.0",
+  "project": "1.0",
+  "screen": "1.0"
+ }
+}

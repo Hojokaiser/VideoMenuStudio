@@ -1,0 +1,6 @@
+{
+ "name": "Properties",
+ "version": "1.0",
+ "about": "All settings of what is selected, in a list",
+ "notes": "New: name and value side by side, like in Visual Studio"
+}

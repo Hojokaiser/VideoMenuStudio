@@ -1,0 +1,14 @@
+Video Menu Studio is delivered together with these programs and libraries. Each keeps its own licence.
+
+FFmpeg with x264 and x265   GPL-2.0-or-later / GPL-3.0-or-later   https://ffmpeg.org  https://www.videolan.org/developers/x264.html
+GTK, libadwaita, GLib, Pango, PyGObject and related libraries   LGPL-2.1-or-later   https://www.gtk.org
+Python   PSF-2.0   https://www.python.org
+Pillow   MIT-CMU   https://python-pillow.org
+Lato and Liberation fonts   SIL Open Font License 1.1
+DejaVu fonts   Bitstream Vera licence
+
+Which builds were used, and where their source code is:
+  Flatpak    the GNOME runtime from https://flathub.org
+  AppImage   conda-forge, https://conda-forge.org
+  Windows    MSYS2, https://packages.msys2.org
+The licence texts of the bundled libraries are in the "licenses" folders of the AppImage and Windows files.

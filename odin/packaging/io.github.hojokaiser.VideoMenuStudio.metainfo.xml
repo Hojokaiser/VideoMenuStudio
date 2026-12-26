@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.hojokaiser.VideoMenuStudio</id>
+  <name>Video Menu Studio</name>
+  <summary>Clickable menus for MKV files and DVDs</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>Video Menu Studio puts a clickable menu, like the ones on a DVD, inside an MKV file. It plays in VLC with the mouse or the arrow keys.</p>
+    <ul>
+      <li>A finished menu with scene selection as soon as you add a video</li>
+      <li>A flow view that shows where every button leads, down to the chapter</li>
+      <li>A page designer: drag buttons, text, images, short clips and shapes onto the page, each with its own animation</li>
+      <li>Ready-made templates, and your own</li>
+      <li>A test mode to click through the menus before exporting</li>
+      <li>Export to MKV without quality loss, or to a DVD image</li>
+    </ul>
+  </description>
+  <url type="homepage">https://hojokaiser.github.io/VideoMenuStudio/</url>
+  <url type="donation">https://paypal.me/hojokaiser</url>
+  <url type="bugtracker">https://github.com/Hojokaiser/VideoMenuStudio/issues</url>
+  <url type="vcs-browser">https://github.com/Hojokaiser/VideoMenuStudio</url>
+  <launchable type="desktop-id">io.github.hojokaiser.VideoMenuStudio.desktop</launchable>
+  <content_rating type="oars-1.1" />
+  <requires><display_length compare="ge">900</display_length></requires>
+  <releases>
+    <release version="@VERSION@" date="@DATE@" />
+  </releases>
+</component>

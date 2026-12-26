@@ -1,0 +1,6 @@
+{
+ "name": "Movie flows",
+ "version": "1.0",
+ "about": "Moves, deletes and connects whole flows",
+ "notes": "New: move a flow, delete it, and Auto connect"
+}

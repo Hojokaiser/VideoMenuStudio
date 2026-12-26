@@ -1,0 +1,13 @@
+{
+ "id": "export-mkv",
+ "name": "MKV export",
+ "version": "1.2",
+ "about": "Writes an MKV with a working menu",
+ "needs": {
+  "drawing": "1.1",
+  "mkv-file": "1.0",
+  "project": "1.0",
+  "system": "1.0"
+ },
+ "notes": "Right colours in VLC after the menu, also for 10-bit and AV1 movies"
+}

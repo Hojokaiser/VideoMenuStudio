@@ -1,0 +1,6 @@
+{
+ "name": "Flow",
+ "version": "1.1",
+ "about": "Cards and arrows",
+ "notes": "Drag a flow by its title bar, delete it, connect it, change its background"
+}

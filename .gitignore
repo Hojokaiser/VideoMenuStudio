@@ -1,0 +1,7 @@
+/dist
+/VideoMenuStudio-*
+/odin/build
+/odin/bin
+/odin/bin-windows
+__pycache__
+/packaging/windows/identity.json

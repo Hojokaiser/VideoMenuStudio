@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Video Menu Studio
+GenericName=Video Menu Editor
+Comment=Clickable menus for MKV files and DVDs
+Exec=video-menu-studio %F
+Icon=io.github.hojokaiser.VideoMenuStudio
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;GTK;
+Keywords=dvd;menu;mkv;matroska;chapters;scene;vlc;
+MimeType=video/x-matroska;
+StartupWMClass=io.github.hojokaiser.VideoMenuStudio
