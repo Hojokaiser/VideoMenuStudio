@@ -953,31 +953,31 @@
    "name": "play_menu",
    "args": "path: string",
    "returns": "",
-   "released": false
+   "released": true
   },
   {
    "name": "player_engine",
    "args": "",
    "returns": "-> []u8",
-   "released": false
+   "released": true
   },
   {
    "name": "page_menu",
    "args": "id: string",
    "returns": "",
-   "released": false
+   "released": true
   },
   {
    "name": "changed_draw",
    "args": "",
    "returns": "",
-   "released": false
+   "released": true
   },
   {
    "name": "credit_genuine",
    "args": "",
    "returns": "-> bool",
-   "released": false
+   "released": true
   }
  ],
  "state": {

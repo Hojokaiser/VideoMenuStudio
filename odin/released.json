@@ -8,8 +8,8 @@
   "content": "1049a15b5bd9358b2bb8ec2be793b1cff1da731767d323341179c89eb51d4965"
  },
  "design": {
-  "version": "1.3",
-  "content": "5cd375cd6b6d7cda8382bda4119e458c5594a9ff04d3fcfd96ca126023da432e"
+  "version": "1.4",
+  "content": "11b0b6d311694ebd1528ea098bb09737c0cb724a2ae9e8242376bf908479bf29"
  },
  "drawing": {
   "version": "1.1",
@@ -20,8 +20,8 @@
   "content": "7fbdf0f6ab4993e380017f710497505b96129a5cdd58e3412e1f6f7318e9b764"
  },
  "flow": {
-  "version": "1.1",
-  "content": "2b61bf7aa3fc6d544bb21b47c0d5629626dee89357dca5ecbe753d22cf611271"
+  "version": "1.2",
+  "content": "215321158b74ee690ba7a58aeab124d6a855327ee4d0c5287df8c3b04e8b7925"
  },
  "look": {
   "version": "1.3",
@@ -48,8 +48,8 @@
   "content": "78d29b1717fd953a9771288da188c5b488524fba313946ebdac7e16f21cc81fc"
  },
  "window": {
-  "version": "1.7",
-  "content": "0a5ed831abde1f56674d54ce2af7446d1c2be7169a52656d341f5d3558a21770"
+  "version": "1.8",
+  "content": "5c93c8ab24203a6913b9c5a00b1d8bddcb537a6a449ed7f49d87be30aefe2619"
  },
  "templates": {
   "version": "1.2",
@@ -60,24 +60,24 @@
   "content": "f20fbbda8e974e429db453d850d943e97e36263ca5da3a80e1f1d7ff525515da"
  },
  "export": {
-  "version": "1.2",
-  "content": "e8c20a6b957d3f2ebdbe7ed6cf76f85bf832c97af2ba9268b3ef548f4ae8e311"
+  "version": "1.3",
+  "content": "ec8d240a95772723c8cb56e33a7e73a16faf2373b5c73d8d2fb0fcb8088a3f14"
  },
  "export-dvd": {
-  "version": "1.1",
-  "content": "476d962144ea836aea169fa53c216bf8166e98b321694821ecd02105a3df55de"
+  "version": "1.2",
+  "content": "33785ef89869106c15ee9cc53383d960f7f6351e29cf2f28d016dce4a9356b92"
  },
  "export-mkv": {
-  "version": "1.1",
-  "content": "3afa4a445a53fe166bb8e1744320d2b30ae60944bbf923a51db5260aeb42dfca"
+  "version": "1.2",
+  "content": "5246fb65e2c5d5a47b8099e9c9badb41b2bb2c700152fd5998b8b3a41c1dece9"
  },
  "open-dvd": {
-  "version": "1.0",
-  "content": "c2227d8d5843a795d410ed620a96e6e3101cad76916d67b55a051a09c2a062db"
+  "version": "1.1",
+  "content": "854927759e198b459f7bf7ec2c61dc12a4f3bfb7729179711cb21e2489626a58"
  },
  "backgrounds": {
-  "version": "1.0",
-  "content": "bddb2b76dd5a09d09ba8c0b64b7d30af13b0032e463ab8fad16f2efb6ebb89b3"
+  "version": "1.1",
+  "content": "703a50bb003f81b00bfee717829e5a64311c945ff3f2c8362c462eda5d22625c"
  },
  "flows": {
   "version": "1.0",
@@ -92,7 +92,11 @@
   "content": "2283a497f574a554f4ead920cb0eeb7149b0fc94e36e9d44dae5b09d5e4100b5"
  },
  "thanks": {
+  "version": "1.1",
+  "content": "3b15bfc5536b357ca90be02a0506cdd569f1a7c099963e0048b7d09d01bacc27"
+ },
+ "player": {
   "version": "1.0",
-  "content": "bbca8be092ccdcbb2c33168ba76139033b426393d9b7b9c63e5ba92cb77c52a4"
+  "content": "c4bb45cc50e0068da84509f68cb906d95a956c3404708c18a13bf6ef6a7ce895"
  }
 }

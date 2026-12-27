@@ -14,7 +14,7 @@ The program is in [`odin/`](odin) (see "Odin edition" below). The first version,
 2. **Flow** shows where everything leads. Links leave on the right and arrive on the left. A video card lists its chapters, so a button can lead to an exact chapter: drag from a dot on the right to a chapter row. Click a menu card for **Edit** and **Test**.
 3. **Menu design** is for placing buttons, pictures, moving backgrounds, animations and music.
 4. **Test** (F5) lets you click through the menus before exporting.
-5. **Export** writes MKV files or a DVD image. For MKV you get a new folder with a small menu file and each film as a normal MKV of its own. Keep them together: the menu finds its films there. Your originals are never changed, and their picture and sound are copied without re-encoding.
+5. **Export** writes MKV files or a DVD image. For MKV you get a new folder with a small menu file and each film as a normal MKV of its own. Keep them together and keep the file names: the menu finds its films there. The whole folder can be moved or renamed. Your originals are never changed, and their picture and sound are copied without re-encoding.
 
 **The MKV files follow the Matroska standard** (RFC 9559): one segment in each file, linked by ordered chapters (section 17.2), with the menu commands of section 20.3. `odin/tools/check_mkv.py` checks this. Versions before this one wrote one big file, which the standard does not allow; those still play.
 
