@@ -129,6 +129,7 @@ class ExportView:
                 self.message("Export failed", err)
 
         def work():
+            nonlocal dest
             notes = None
             try:
                 if disc:
@@ -136,7 +137,7 @@ class ExportView:
                     notes = dvd.export(p, dest, *disc, progress)
                 else:
                     from . import build
-                    build.export(p, dest, progress)
+                    dest = build.export(p, dest, progress)
                 err = None
             except Cancelled:
                 err = ""

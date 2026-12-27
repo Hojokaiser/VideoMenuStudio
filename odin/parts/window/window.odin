@@ -133,6 +133,7 @@ handle :: proc(e: ^sdl.Event) {
 			if e.type == .MOUSE_BUTTON_DOWN do ui.down, ui.pressed, ui.double, ui.active = true, true, e.button.clicks == 2, 0
 			else do ui.down, ui.released = false, true
 		}
+		if e.button.button == 3 do ui.right = e.type == .MOUSE_BUTTON_DOWN
 	case .MOUSE_WHEEL: ui.wheel += {e.wheel.x, e.wheel.y}
 	case .KEY_DOWN: append(&ui.keys, e.key.key)
 	case .TEXT_INPUT: strings.write_string(&ui.typed, string(e.text.text))
@@ -181,7 +182,7 @@ one_frame :: proc(ren: ^sdl.Renderer) {
 }
 
 end_input :: proc() {
-	ui.pressed, ui.released, ui.double, ui.wheel = false, false, false, {}
+	ui.pressed, ui.released, ui.double, ui.right, ui.wheel = false, false, false, false, {}
 	if !ui.down do ui.active = 0
 	clear(&ui.keys)
 	strings.builder_reset(&ui.typed)
@@ -244,6 +245,9 @@ window_start :: proc(h: ^Host) -> bool {
 	for i := 0; i < len(args); i += 1 {
 		if args[i] == "--script" && i + 1 < len(args) {
 			script_open(args[i + 1])
+			i += 1
+		} else if args[i] == "--play" && i + 1 < len(args) {
+			play_menu(args[i + 1])
 			i += 1
 		} else if strings.has_suffix(args[i], ".menustudio") || strings.has_suffix(args[i], ".json") do open_project(args[i])
 		else do add_videos({args[i]})
@@ -324,6 +328,7 @@ script_step :: proc(ren: ^sdl.Renderer) {
 	case "move": ui.mouse = {n(w[1]), n(w[2])}
 	case "down", "down2": ui.down, ui.pressed, ui.double, ui.active = true, true, w[0] == "down2", 0
 	case "up": ui.down, ui.released = false, true
+	case "right": ui.right = true
 	case "ctrl": ui.ctrl = w[1] == "1"
 	case "shift": ui.shift = w[1] == "1"
 	case "key": append(&ui.keys, sdl.GetKeyFromName(strings.clone_to_cstring(l[4:], context.temp_allocator)))
@@ -344,6 +349,7 @@ script_step :: proc(ren: ^sdl.Renderer) {
 	case "mkv", "dvd":
 		export_open(true)
 		export_to(l[4:], w[0] == "dvd")
+	case "watch": play_menu(l[6:])
 	case "dvdopen":
 		go(app.page)
 		dvd_read(l[8:])

@@ -1,6 +1,7 @@
 package vms
 
 // The way to the web page, in the bottom left corner of the start screen: scan the code with a phone, or click.
+// It must never ask for attention: small, soft colours, no filled buttons.
 
 import sdl "vendor:sdl3"
 
@@ -24,12 +25,12 @@ code := [33]u64 {
 thanks_draw :: proc(area: Rect) {
 	n :: len(code)
 	whole := proc(v: f32) -> f32 {return f32(int(v * gr.k + 0.5)) / gr.k} // whole dots stay sharp
-	dot := whole(4)
+	dot := whole(3)
 	side := dot * (n + 8) // a white edge of four dots, which phones need
 	q := Rect{whole(area.x + 20), whole(area.y + area.h - 20 - side), side, side}
 	if area.w < side + 260 || area.h < side + 150 do return
-	shade(q, 10)
-	box(q, {1, 1, 1, 1}, 10)
+	hot := over(q)
+	box(q, {1, 1, 1, 1} if hot else {0.72, 0.73, 0.76, 1}, 8) // soft until somebody wants it
 	for row, y in code {
 		for x := 0; x < n; {
 			if row >> uint(n - 1 - x) & 1 == 0 {
@@ -41,15 +42,22 @@ thanks_draw :: proc(area: Rect) {
 			box({q.x + dot * f32(from + 4), q.y + dot * f32(y + 4), dot * f32(x - from), dot}, {0.05, 0.05, 0.08, 1})
 		}
 	}
-	if over(q) {
+	if hot {
 		ui.cursor, ui.tip = .POINTER, "Opens the web page"
 		if ui.pressed do web("#coffee")
 	}
-	x, y := q.x + side + 20, q.y + side - 126
-	text("Like this program?", {x, y}, 17, FG, true)
-	text("Scan the code, or click:", {x, y + 24}, 14, SOFT)
-	if button("thanks.coffee", "Buy me a coffee", {x, y + 46, 150, 34}, true) do web("#coffee")
-	if button("thanks.get", "Downloads", {x, y + 88, 150, 34}, tip = "The newest version, for every system") do web("#download")
+	x, y := q.x + side + 16, q.y + side - 40
+	if quiet_link("Downloads", {x, y}) do web("#download")
+	if quiet_link("Buy me a coffee", {x, y + 26}) do web("#coffee")
+}
+
+@(private = "file")
+quiet_link :: proc(label: string, p: V2) -> bool {
+	r := Rect{p.x - 4, p.y - 12, text_width(label, 13) + 8, 24}
+	hot := over(r)
+	text(label, p, 13, FG if hot else SOFT)
+	if hot do ui.cursor = .POINTER
+	return hot && ui.pressed
 }
 
 @(private = "file")

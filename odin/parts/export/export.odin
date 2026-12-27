@@ -13,7 +13,7 @@ import "core:thread"
 import sdl "vendor:sdl3"
 
 @(private = "file")
-Work :: enum {None, Plan, Export}
+Work :: enum {None, Plan, Export, Watch}
 
 @(private = "file")
 Job :: struct {cmd: []string, what: Work, turn: int}
@@ -34,6 +34,7 @@ ex: struct {
 	answer:      string, // from the file window
 	done, stopping: bool,
 	problem:     string,
+	watch:       string, // from the file window: a film to play with its menu
 	notes:       [dynamic]string,
 }
 
@@ -69,11 +70,11 @@ python :: proc() -> string {
 // Starts the export code. Its answers arrive in listen.
 @(private = "file")
 engine :: proc(what: Work, args: []string) -> bool {
-	files := [3]string{"export", "export-mkv", "export-dvd"}
+	files := [4]string{"export", "export-mkv", "export-dvd", "player"}
 	_ = os.make_directory_all(in_data("engine"))
 	cmd := make([dynamic]string)
 	append(&cmd, strings.clone(python()), "-I", "-B")
-	for data, i in ([3][]u8{#load("engine/engine.zip"), export_mkv_engine(), export_dvd_engine()}) {
+	for data, i in ([4][]u8{#load("engine/engine.zip"), export_mkv_engine(), export_dvd_engine(), player_engine()}) {
 		path := strings.clone(in_data(fmt.tprintf("engine/%s.zip", files[i])))
 		old, _ := os.read_entire_file_from_path(path, context.temp_allocator)
 		if string(old) != string(data) {
@@ -117,12 +118,53 @@ listen :: proc(data: rawptr) {
 				last = strings.clone(string(rest[:k]))
 				remove_range(&rest, 0, k + 1)
 				if j.what == .Export do hear(j, last, false)
+				if j.what == .Watch do watch_hear(last)
 			}
 			if e != nil || n <= 0 do break
 		}
 		_, _ = os.process_wait(p)
 	}
-	hear(j, last, true)
+	if j.what != .Watch do hear(j, last, true)
+	else if !strings.contains(last, `"ok": true`) && !strings.contains(last, `"ok": false`) do watch_hear("")
+}
+
+// Opens an MKV with its menu in the web browser. The player ends by itself when that page is closed.
+play_menu :: proc(path: string) {
+	if engine(.Watch, {"watch", path}) do say("Opening the menu in your web browser…")
+	else do say("The menu player could not be started. Is the disk full?")
+}
+
+@(private = "file")
+watch_hear :: proc(s: string) { // on the thread that listens; windows and messages belong to the main one
+	v, _ := json.parse(transmute([]u8)s, .JSON, false, context.temp_allocator)
+	o, _ := v.(json.Object)
+	said, _ := o["text"].(json.String)
+	ok, _ := o["ok"].(json.Boolean)
+	show :: proc "c" (data: rawptr) {
+		context = runtime.default_context()
+		t := cstring(data)
+		if strings.has_prefix(string(t), "http://127.0.0.1:") {
+			if !sdl.OpenURL(t) do say("Your web browser could not be opened.")
+		} else do say(string(t))
+		delete(t)
+	}
+	text := string(said) if said != "" else "The menu player stopped unexpectedly."
+	if !bool(ok) && strings.has_prefix(text, "http") do text = "The menu player stopped unexpectedly."
+	_ = sdl.RunOnMainThread(show, rawptr(strings.clone_to_cstring(text)), false)
+	wake()
+}
+
+@(private = "file")
+ask_which :: proc() {
+	@(static) mkv := [1]sdl.DialogFileFilter{{"MKV video", "mkv"}}
+	sdl.ShowOpenFileDialog(proc "c" (_: rawptr, list: [^]cstring, _: i32) {
+			if list == nil || list[0] == nil do return
+			context = runtime.default_context()
+			sync.lock(&ex.lock)
+			ex.watch = strings.clone(string(list[0]))
+			sync.unlock(&ex.lock)
+			wake()
+		}, nil, app.win, &mkv[0], 1, nil, false)
 }
 
 @(private = "file")
@@ -157,6 +199,10 @@ hear :: proc(j: ^Job, s: string, end: bool) {
 	notes, _ := o["notes"].(json.Array)
 	for n in notes do if t, has := n.(json.String); has do append(&ex.notes, strings.clone(string(t)))
 	ex.done = is && bool(ok)
+	if ex.done && said != "" { // the MKV export makes a folder and answers with the menu file in it
+		delete(ex.dest)
+		ex.dest = strings.clone(string(said))
+	}
 	if !ex.done && !ex.stopping do ex.problem = strings.clone(string(said)) if said != "" else "The export stopped unexpectedly. Please try again."
 	ex.stopping = false
 }
@@ -237,6 +283,10 @@ export_page :: proc(area: Rect) {
 		ex.answer = ""
 		begin(s)
 	}
+	if ex.watch != "" {
+		play_menu(ex.watch)
+		ex.watch = ""
+	}
 	w := min(area.w - 60, 680)
 	x, y := area.x + (area.w - w) / 2, area.y + 44
 	text("Export", {x, y}, 28, FG, true)
@@ -259,9 +309,15 @@ export_page :: proc(area: Rect) {
 	if ex.done {
 		y += paragraph(fmt.tprintf("✓  %s is ready.", filepath.base(ex.dest)), {x, y}, w, 18, FG) + 6
 		y += paragraph(ex.dest, {x, y}, w, 13, SOFT) + 16
-		if button("x.play", "▶ Play in VLC", {x, y, 150, 38}, true) do play_file(ex.dest)
-		if button("x.dir", "Show folder", {x + 160, y, 130, 38}) do open_path(filepath.dir(ex.dest))
-		if button("x.again", "Export again", {x + 300, y, 130, 38}) do ex.done = false
+		menu := strings.equal_fold(filepath.ext(ex.dest), ".mkv")
+		if menu {
+			if button("x.menu", "▶ Play with menu", {x, y, 170, 38}, true, tip = "In your web browser, with a hand pointer and arrow keys") do play_menu(ex.dest)
+			x += 180
+		}
+		if button("x.play", "Play in VLC" if menu else "▶ Play in VLC", {x, y, 130, 38}, !menu) do play_file(ex.dest)
+		if button("x.dir", "Show folder", {x + 140, y, 120, 38}) do open_path(filepath.dir(ex.dest))
+		if button("x.again", "Export again", {x + 270, y, 120, 38}) do ex.done = false
+		if menu do x -= 180
 		y += 62
 		if len(ex.notes) > 0 {
 			text("Good to know about this disc", {x, y}, 15, FG, true)
@@ -270,6 +326,7 @@ export_page :: proc(area: Rect) {
 		}
 		return
 	}
+	if button("x.watch", "▶ Play a menu MKV…", {x + w - 180, area.y + 26, 180, 34}, tip = "Open a film made with this app, with its menu") do ask_which()
 	if ex.problem != "" do y += paragraph(ex.problem, {x, y}, w, 15, BAD) + 18
 	if bad := problems(&app.p); len(bad) > 0 {
 		y += paragraph("Not ready yet:", {x, y}, w, 16, FG) + 8
@@ -278,7 +335,7 @@ export_page :: proc(area: Rect) {
 	}
 	Kind :: struct {name, about: string, dvd, tv: bool}
 	kinds := [3]Kind {
-		{"MKV file", "Menus for VLC on a computer. Videos stay in full quality.", false, false},
+		{"MKV menu", "A menu file and your films, side by side. Full quality.", false, false},
 		{"TV file", "A DVD image for VLC on a TV. The remote works the menus.", true, true},
 		{"DVD disc", "An ISO to burn, with menus for any DVD player.", true, false},
 	}
@@ -323,7 +380,7 @@ export_page :: proc(area: Rect) {
 		}
 		y += paragraph(ex.plan if ex.busy != .Plan else "Working out the quality…", {x, y}, w, 14, SOFT if ex.plan_ok || ex.busy == .Plan else BAD) + 16
 		ready = ex.plan_ok && ex.busy == .None
-	} else do y += paragraph("The videos are copied without any loss. The menus need VLC on a computer. VLC on a TV and most other players do not support menus in an MKV: there, use a TV file.", {x, y}, w, 14, SOFT) + 16
+	} else do y += paragraph("You get a folder with the menu and each film as an MKV of its own, copied without any loss. Keep them together: the menu finds its films there. Open the menu with Play with menu or in VLC on a computer. The films also play by themselves in any player. For VLC on a TV, use a TV file.", {x, y}, w, 14, SOFT) + 16
 	if button("x.go", "Choose where to save…", {x, y, 220, 42}, true, ready) do ask_where()
 }
 
@@ -343,7 +400,7 @@ open_path :: proc(path: string) {
 
 @(private = "file")
 play_file :: proc(path: string) { // VLC if it can be found, else the usual program for this file
-	files := [3]string{"export", "export-mkv", "export-dvd"}
+	files := [4]string{"export", "export-mkv", "export-dvd", "player"}
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, python(), "-I", "-B", in_data("engine/export.zip"), host.app_dir)
 	for f in files[1:] do append(&cmd, in_data(fmt.tprintf("engine/%s.zip", f)))

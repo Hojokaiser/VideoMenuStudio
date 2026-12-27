@@ -1,4 +1,4 @@
-"""Packs the export code of the Python edition into the parts export, export-mkv, export-dvd and open-dvd. The same input gives the same files."""
+"""Packs the export code of the Python edition into the parts export, export-mkv, export-dvd, player and open-dvd. The same input gives the same files."""
 import pathlib, zipfile
 
 here = pathlib.Path(__file__).resolve().parent.parent
@@ -8,6 +8,7 @@ SETS = {
                "menustudio/rules.py": py / "project/rules.py", "menustudio/render.py": py / "drawing/render.py", "menustudio/motion.py": py / "drawing/motion.py"},
     "export-mkv": {"build.py": py / "export-mkv/build.py", "ebml.py": py / "mkv-file/ebml.py"},
     "export-dvd": {n: py / "export-dvd" / n for n in ("dvd.py", "dvdsubs.py", "udf.py")},
+    "player": {n: py / "player" / n for n in ("page.py", "player.py", "webmenu.py")},
     "open-dvd": {"__main__.py": here / "engine/open-dvd/__main__.py", "menustudio/__init__.py": here / "engine/open-dvd/__init__.py",
                  "menustudio/host.py": py / "system/host.py", **{f"menustudio/{n}": py / "open-dvd" / n for n in ("dvdvm.py", "opendvd.py")}},
 }

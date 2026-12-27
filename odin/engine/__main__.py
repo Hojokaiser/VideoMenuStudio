@@ -1,10 +1,11 @@
 """Makes the MKV or DVD for the Odin edition, which starts this as a second program.
 
-  python export.zip <program folder> <mkv.zip> <dvd.zip> <command> ...
+  python export.zip <program folder> <mkv.zip> <dvd.zip> <player.zip> <command> ...
     plan <project> <pal|ntsc> <dvd5|dvd9|tv>         what quality to expect
-    mkv <project> <new file> <stop file>             the export ends when the stop file exists
+    mkv <project> <new file> <stop file>             the export ends when the stop file exists; makes a folder with that name
     dvd <project> <new file> <stop file> <pal|ntsc> <dvd5|dvd9|tv>
     play <file>                                      in VLC
+    watch <file>                                     with its menu in the web browser; ends when the page is closed
 Every line it prints is one JSON object: {at, doing} while it works, and at the end {ok, text, notes}.
 """
 import json
@@ -15,8 +16,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(sys.argv[1], "tools", "site"))      # Pillow, in the Flatpak
-os.environ["VMS_ENGINE"] = json.dumps(sys.argv[1:4])
-command, rest = sys.argv[4], sys.argv[5:]
+os.environ["VMS_ENGINE"] = json.dumps(sys.argv[1:5])
+command, rest = sys.argv[5], sys.argv[6:]
 
 
 class Stopped(Exception):
@@ -50,10 +51,13 @@ def main():
     from menustudio import host
     if command == "play":
         return tell(ok=host.play(rest[0]), text="", notes=[])
+    if command == "watch":
+        from menustudio import player
+        return player.play(rest[0], lambda url: tell(ok=True, text=url, notes=[]))
     if command == "mkv":
         from menustudio import build
-        build.export(project(), rest[1], follow(rest[2]))
-        return tell(ok=True, text="", notes=[])
+        # text: the menu file, which is in a new folder together with the films
+        return tell(ok=True, text=build.export(project(), rest[1], follow(rest[2])), notes=[])
     from menustudio import dvd, rules
     if command == "dvd":
         notes = dvd.export(project(), rest[1], rest[3], rest[4], follow(rest[2]))

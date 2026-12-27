@@ -177,6 +177,11 @@ flow_page :: proc(r: Rect) {
 	if !free do chip = -1
 
 	// ---------------- mouse
+	if ui.right && free && menu_by_id(p, hover) != nil {
+		select(hover)
+		page_menu(hover)
+		return
+	}
 	if ui.pressed && free {
 		flow.mouse0, flow.moved = ui.mouse, false
 		switch {

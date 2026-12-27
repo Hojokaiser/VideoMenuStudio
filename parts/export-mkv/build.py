@@ -1,20 +1,22 @@
-"""Turns a project into one MKV whose menus work in VLC.
+"""Turns a project into MKV files with menus that work in VLC and follow the Matroska standard, RFC 9559.
 
 How it works
- * The first title stays the first Matroska segment of the output, so players
-   that know nothing about menus simply play the movie. Its audio, video and
-   subtitle clusters are copied byte for byte.
- * More titles, and one segment holding every menu page, are appended.
- * An ordered edition links them together. Every button state of a page is its
-   own chapter, because VLC does not draw highlights for the arrow keys.
- * Buttons are DVD button packets (track codec B_VOBBTN) with DVD "LinkPGCN"
-   commands; the same commands loop the menus and return to them at the end.
+ * The export is a folder: a small MKV with every menu page, and each film as an MKV of its own. The
+   standard allows one segment in a file, and VLC 3.0.24 no longer finds several segments with an EBML
+   header each in one file. The films are normal videos for every player; they are copied byte for byte.
+ * An ordered edition in the menu file links them together (medium linking, section 17.2 of the
+   standard). Every button state of a page is its own chapter, because VLC does not draw highlights
+   for the arrow keys.
+ * Buttons are DVD button packets (track codec B_VOBBTN) with DVD "LinkPGCN" commands; the same
+   commands loop the menus and return to them at the end.
+odin/tools/check_mkv.py checks the result against the standard.
 """
 import base64
 import concurrent.futures as cf
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import tempfile
@@ -232,8 +234,8 @@ def track_entry(path, number):
     return el("TrackEntry", el("TrackNumber", number), el("TrackUID", number), *body), private
 
 
-def menu_segment(states, uid, project_json, base):
-    """states: [(video file, audio file, packet, start_ms, ms)] -> bytes"""
+def menu_segment(states, uid, project_json, base, page="", total=0, edition=b""):
+    """states: [(video file, audio file, packet, start_ms, ms)] -> bytes. The last picture stays until total."""
     video, priv = track_entry(states[0][0], base + 1)
     audio, _ = track_entry(states[0][1], base + 2)
     btn = el("TrackEntry", el("TrackNumber", base + 3), el("TrackUID", base + 3), el("TrackType", 0x12),
@@ -261,14 +263,23 @@ def menu_segment(states, uid, project_json, base):
             clusters.append(raw)
             cues.append((start + c, pos))
             pos += len(raw)
-    total = states[-1][3] + states[-1][4]
+    at = states[-1][3] + states[-1][4]
+    total = max(total, at + 1000)
+    black = next(fr for _, _, k, fr in blocks(states[0][0]) if k)
+    raw = el("Cluster", el("Timestamp", at), el("BlockGroup", el("Block", bytes([0x80 | base + 1, 0, 0, 0]) + black),
+                                                el("BlockDuration", total - at)))
+    clusters.append(raw)
+    cues.append((at, pos))
+    pos += len(raw)
     info = el("Info", el("SegmentUID", uid), el("TimestampScale", MS),
               el("Duration", struct.pack(">d", float(total))), el("Title", "Menu"),
               el("MuxingApp", "Video Menu Studio"), el("WritingApp", "Video Menu Studio"))
     att = el("Attachments", el("AttachedFile", el("FileName", PROJECT_FILE),
-             el("FileMimeType", "application/json"), el("FileUID", 1), el("FileData", project_json)))
+             el("FileMimeType", "application/json"), el("FileUID", 1), el("FileData", project_json)),
+             el("AttachedFile", el("FileName", "menu.html"), el("FileMimeType", "text/html"), el("FileUID", 2),
+                el("FileData", page)) if page else b"")
     return segment_head([("Info", info), ("Tracks", el("Tracks", video, audio, btn)),
-                         ("Attachments", att)], [(t, base + 1, p, b"") for t, p in cues], pos), clusters
+                         *([("Chapters", el("Chapters", edition))] if edition else []), ("Attachments", att)], [(t, base + 1, p, b"") for t, p in cues], pos), clusters
 
 
 def segment_head(parts, cues, cluster_bytes):
@@ -318,6 +329,8 @@ class Title:
             self.head, segs = open_segments(fixed)
             self.seg = segs[0]
         old = project_in(segs, self.path)
+        if old and len(segs) == 1:
+            raise BuildError(f"{os.path.basename(path)} is only a menu. Add the films beside it instead.")
         self.chapters = self.seg.get("Chapters")
         if subs:
             self.add_subs(subs, tmp, idx)
@@ -439,7 +452,7 @@ def fix_cluster(raw, at, shift):
 
 
 def project_in(segs, path):
-    for s in segs[1:]:
+    for s in reversed(segs):          # older versions wrote the films and the menu into one file
         for i, f, _ in children(s.get("Attachments") or b""):
             if i == ID["AttachedFile"] and find(f, "FileName") == PROJECT_FILE.encode():
                 return json.loads(find(f, "FileData"))
@@ -467,20 +480,18 @@ def export(p, dest, progress=lambda frac, text: None):
     first = p["first"]
     if first["type"] == "menu":
         menus.sort(key=lambda m: m["id"] != first["id"])
-    part = dest + ".part"
+    if not dest.lower().endswith(".mkv"):
+        dest += ".mkv"
+    folder = dest[:-4]
+    if os.path.exists(folder) and (not os.path.isdir(folder) or os.listdir(folder)):
+        raise BuildError(f"There already is a folder named {os.path.basename(folder)} here. Choose a new name.")
+    part, made = folder + ".part", False
     tmp = tempfile.mkdtemp(prefix=".mkvmenu-", dir=os.path.dirname(dest))
     try:
         used = set()
         progress(0, "Reading videos")
         titles = [Title(t["path"], tmp, i, used, t.get("subs") or ()) for i, t in enumerate(p["titles"])]
-        # Every segment gets its own track numbers. Players that ignore segments
-        # would otherwise feed the next title's data to the movie's decoder.
-        base = titles[0].tracks
-        for t in titles[1:]:
-            t.shift = base
-            base += t.tracks
-        if base + 3 > 126:
-            raise BuildError("These videos have too many audio and subtitle tracks in total for one file.")
+        base = 0
 
         menu_format(soft_menus([t["path"] for t in p["titles"]]))
 
@@ -524,20 +535,20 @@ def export(p, dest, progress=lambda frac, text: None):
         serial = iter(range(1, 1 << 30))
 
         def landing(num, name):
-            return atom(next(serial), name, 0, 0, muid, pgc=num)
+            return atom(next(serial), name, 0, 0, pgc=num)
 
         # After running a "leave" command VLC believes it is in the chapter that
         # follows, and will run that one's leave command too. So every chapter
         # with such a command is followed by a blank that has none.
         def spacer():
-            return atom(next(serial), "", 0, 40 * MS, muid)
+            return atom(next(serial), "", 0, 40 * MS)
 
-        # Skipping lands in one of these. They point past the end of the data, so
-        # VLC finishes them at once and follows their leave command.
+        # Skipping lands in one of these. They point into the long last picture of the menu video,
+        # after its data, so VLC finishes them at once and follows their leave command.
         nothing = 2000 + sum(loop_ms(m) * (len(m["buttons"]) + 1) for m in menus) + 60000
 
         def guard(goto, seconds=GUARD):
-            return atom(next(serial), "", nothing * MS, (nothing + seconds * 1000) * MS, muid,
+            return atom(next(serial), "", nothing * MS, (nothing + seconds * 1000) * MS,
                         leave=link(goto)) + spacer()
 
         # encode the menu pages; the first two seconds are black filler
@@ -545,7 +556,9 @@ def export(p, dest, progress=lambda frac, text: None):
             num = menu_pgc[m["id"]]
             if loop_ms(m) > KEY_LOOP * 1000:
                 return num[k], num[k]
-            return tuple(num[j] for j in neighbours(m["buttons"], k)[2:])
+            up, down, left, right = neighbours(m["buttons"], k)
+            # Nothing beside it: walk through the list, because VLC also changes the volume with Up and Down.
+            return num[up if left == k else left], num[down if right == k else right]
         states, plan, pages, at = [], [], {}, 0
         workers = max(1, min(4, (os.cpu_count() or 2) // 2))
         with cf.ThreadPoolExecutor(workers) as ex:
@@ -570,7 +583,7 @@ def export(p, dest, progress=lambda frac, text: None):
                     num, name, after, slot, left, right = info
                     opening = first["type"] == "menu" and num == enter_pgc[menus[0]["id"]]
                     pages[num] = (b"" if opening else guard(left)) + landing(num, name) + atom(
-                        next(serial), name, at * MS, (at + ms) * MS, muid, enter=set_button(slot),
+                        next(serial), name, at * MS, (at + ms) * MS, enter=set_button(slot),
                         leave=link(after)) + spacer() + guard(right)
                 at += ms
                 progress(0.4 * (n + 1) / len(plan), "Drawing menus")
@@ -585,46 +598,75 @@ def export(p, dest, progress=lambda frac, text: None):
                           atom(next(serial), n, s, e, src.uid, hidden=False,
                                leave=link(tail_pgc[t["id"]]) if k == len(sp) - 1 else None)]
             # a moment of black, directly after the video, lets its end play out
-            movie.append(atom(next(serial), "", 0, 1500 * MS, muid, pgc=tail_pgc[t["id"]],
+            movie.append(atom(next(serial), "", 0, 1500 * MS, pgc=tail_pgc[t["id"]],
                               leave=link(resolve(t["end"]))) + spacer()
                          + guard(resolve(t["end"]), 61))        # skipping past the end
-        lead = [pages.pop(enter_pgc[menus[0]["id"]])] if first["type"] == "menu" else []
+        # VLC's menu key goes to the third chapter it can see, so the first three all are the menu.
+        # That one has to jump: walking on from there, VLC would keep the button that was chosen last.
+        lead = [*(atom(next(serial), menus[0]["name"], 0, 0, hidden=False) for _ in range(2)),
+                atom(next(serial), menus[0]["name"], 0, 40 * MS, hidden=False, leave=link(enter_pgc[menus[0]["id"]])), spacer(),
+                pages.pop(enter_pgc[menus[0]["id"]])] if first["type"] == "menu" else []
         rest = [pages[k] for k in sorted(pages, reverse=True)]   # reversed: other players skip them
         edition = el("EditionEntry", el("EditionUID", 1), el("EditionFlagHidden", 0),
                      el("EditionFlagDefault", 1), el("EditionFlagOrdered", 1), *lead, *movie, *rest,
-                     landing(stop_pgc, ""), atom(next(serial), "", 40 * MS, 120 * MS, muid))
+                     landing(stop_pgc, ""), atom(next(serial), "", 40 * MS, 120 * MS))
 
-        saved = dict(p, original_chapters=base64.b64encode(titles[0].chapters).decode()
-                     if titles[0].chapters else "")
-        mhead, mclusters = menu_segment(states, muid, json.dumps(saved).encode(), base)
+        files = film_names([t["name"] for t in p["titles"]], os.path.basename(dest))
+        saved = dict(p, films=files)
+        from . import webmenu             # the same menu as a web page, for the menu player
+        mhead, mclusters = menu_segment(states, muid, json.dumps(saved).encode(), base,
+                                        webmenu.page(webmenu.describe(p, motion.entering)), nothing + 62000, edition)
 
         total = sum(l for t in titles for _, l in t.seg.clusters) or 1
-        free = shutil.disk_usage(os.path.dirname(dest)).free
+        free = shutil.disk_usage(os.path.dirname(folder)).free
         if free < total + sum(map(len, mclusters)) + (16 << 20):
-            raise BuildError("Not enough free disk space for the new file.")
+            raise BuildError("Not enough free disk space for the new files.")
         done = 0
 
         def step(n):
             nonlocal done
             done += n
             progress(0.4 + 0.6 * done / total, "Copying video")
-        with open(part, "wb") as out:
-            out.write(el("EBML", titles[0].head))
-            for i, t in enumerate(titles):
-                t.write(out, edition if i == 0 else t.chapters, step)
-            out.write(mhead)
+        # RFC 9559 allows one segment in a file. The chapters of the menu file link to the films (section 17.2),
+        # and players look for those in the same folder.
+        os.mkdir(part)
+        made = True
+        for t, name in zip(titles, files):
+            with open(os.path.join(part, name), "wb") as out:
+                out.write(el("EBML", t.head))
+                t.write(out, t.chapters, step)
+        with open(os.path.join(part, os.path.basename(dest)), "wb") as out:
+            out.write(el("EBML", open_segments(states[0][0])[0]) + mhead)
             for c in mclusters:
                 out.write(c)
-        os.replace(part, dest)
+        if os.path.isdir(folder):
+            os.rmdir(folder)              # it was empty when we looked; fails if that changed
+        os.rename(part, folder)
         progress(1, "Done")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-        if os.path.exists(part):
-            os.remove(part)
+        if made:
+            shutil.rmtree(part, ignore_errors=True)
+    return os.path.join(folder, os.path.basename(dest))
 
 
-def atom(uid, name, start, end, seg_uid, pgc=None, enter=None, leave=None, hidden=True):
-    """One chapter, optionally a jump target (pgc) and with DVD commands."""
+def film_names(names, menu):
+    """A file name for each film that every system accepts, all different and none like the menu's."""
+    used, out = {menu.lower()}, []
+    for n in names:
+        n = re.sub(r'[\x00-\x1f<>:"/\\|?*]', " ", n).strip(" .")[:80].strip(" .") or "Film"
+        if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", n):
+            n += " film"
+        k, name = 2, n + ".mkv"
+        while name.lower() in used:
+            name, k = f"{n} {k}.mkv", k + 1
+        used.add(name.lower())
+        out.append(name)
+    return out
+
+
+def atom(uid, name, start, end, seg_uid=None, pgc=None, enter=None, leave=None, hidden=True):
+    """One chapter of the menu video, or of the film with seg_uid; optionally a jump target (pgc) and with DVD commands."""
     proc = []
     if pgc is not None:
         proc.append(el("ChapProcessPrivate", struct.pack(">BHBI", 0x20, pgc, 0, 0)))
@@ -634,7 +676,7 @@ def atom(uid, name, start, end, seg_uid, pgc=None, enter=None, leave=None, hidde
                            el("ChapProcessData", b"\x01" + cmd)))
     return el("ChapterAtom", el("ChapterUID", uid), el("ChapterTimeStart", start),
               el("ChapterTimeEnd", end), el("ChapterFlagHidden", int(hidden)),
-              el("ChapterFlagEnabled", 1), el("ChapterSegmentUID", seg_uid),
+              el("ChapterFlagEnabled", 1), el("ChapterSegmentUID", seg_uid) if seg_uid else b"",
               el("ChapProcess", el("ChapProcessCodecID", 1), *proc) if proc else b"",
               el("ChapterDisplay", el("ChapString", name), el("ChapLanguage", "und")) if name else b"")
 
@@ -645,6 +687,8 @@ def remove_menu(path, dest):
         raise BuildError("Choose a new file name.")
     if not read_project(path):
         raise BuildError("This file has no menu made by Video Menu Studio.")
+    if len(open_segments(path)[1]) == 1:
+        raise BuildError("The films beside this menu file are normal videos without a menu.")
     with tempfile.TemporaryDirectory() as tmp:
         t = Title(path, tmp, 0, set())
         with open(dest, "wb") as out:

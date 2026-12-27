@@ -398,6 +398,13 @@ design_page :: proc(area: Rect) {
 	m = menu_by_id(p, app.sel) // the list of pages may have grown
 	if m == nil do return
 	on_page := inside(page, ui.mouse)
+	if ui.right && ui.list == 0 && ds.press == .None { // right click: the page's own menu, also on the cards below
+		id := m.id if on_page else dropped
+		if menu_by_id(p, id) != nil {
+			page_menu(id)
+			return
+		}
+	}
 	if ui.released && ds.press != .None {
 		press, what := ds.press, ds.what
 		ds.press = .None

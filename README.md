@@ -1,10 +1,10 @@
 # Video Menu Studio
 
-Put a real, clickable menu in your own videos: inside an MKV that plays in VLC, in a file for your TV, or on a DVD image (ISO). Free, for Linux and Windows.
+Put a real, clickable menu in your own videos: as MKV files that play in VLC, in a file for your TV, or on a DVD image (ISO). Free, for Linux and Windows.
 
 [![A film menu with Play, Scenes and Download](docs/page/share.jpg)](https://hojokaiser.github.io/VideoMenuStudio/)
 
-**[Web page and downloads](https://hojokaiser.github.io/VideoMenuStudio/)** · **[Buy me a coffee](https://paypal.me/hojokaiser)** · [Report a problem](https://github.com/Hojokaiser/VideoMenuStudio/issues)
+**[Web page and downloads](https://hojokaiser.github.io/VideoMenuStudio/)** · [Report a problem](https://github.com/Hojokaiser/VideoMenuStudio/issues)
 
 ![Flow: every film with its menus, and lines showing where each button leads](docs/page/flow.webp)
 
@@ -14,7 +14,11 @@ The program is in [`odin/`](odin) (see "Odin edition" below). The first version,
 2. **Flow** shows where everything leads. Links leave on the right and arrive on the left. A video card lists its chapters, so a button can lead to an exact chapter: drag from a dot on the right to a chapter row. Click a menu card for **Edit** and **Test**.
 3. **Menu design** is for placing buttons, pictures, moving backgrounds, animations and music.
 4. **Test** (F5) lets you click through the menus before exporting.
-5. **Export** writes an MKV or a DVD image. The MKV is a new file. Your original is never changed, and its picture and sound are copied without re-encoding.
+5. **Export** writes MKV files or a DVD image. For MKV you get a new folder with a small menu file and each film as a normal MKV of its own. Keep them together: the menu finds its films there. Your originals are never changed, and their picture and sound are copied without re-encoding.
+
+**The MKV files follow the Matroska standard** (RFC 9559): one segment in each file, linked by ordered chapters (section 17.2), with the menu commands of section 20.3. `odin/tools/check_mkv.py` checks this. Versions before this one wrote one big file, which the standard does not allow; those still play.
+
+**Backgrounds:** right-click a page, in Flow or in Menu design, to change its background or that of all pages at once. A background can be a colour, a picture, a scene of the movie, or a moving video, in MKV, TV files and DVDs.
 
 ## Lining things up
 
@@ -35,16 +39,26 @@ Click a video card, then:
 - **Find names…** searches the ChapterDB archive (user-written, frozen in June 2020) or reads a chapter file. The title list is downloaded once and searched on your computer.
 - **Add…** next to Subtitles searches OpenSubtitles.com with your own free API key, or reads an SRT, VTT, ASS or SSA file. Searching sends the title and a fingerprint of the video file to OpenSubtitles. The key is stored in `~/.local/share/video-menu-studio/settings.json`, readable only by you.
 
-To change a menu later, open the exported MKV in Video Menu Studio.
+To change a menu later, open its saved project. The Python version can also open an exported menu MKV.
 
 **For a TV, choose "TV file".** VLC for Android TV plays an MKV with menus as one long video, because it does not pass the remote's keys to MKV menus. The TV file is a DVD image without a disc size limit, and VLC does use its menus. Play it from a USB drive or the TV's own storage: over the network VLC shows no DVD menus. The picture has DVD resolution.
+
+## Play with menu
+
+After an MKV export, press **▶ Play with menu**. The film opens in your web browser and its menu works like on a DVD: hand pointer, highlight under the mouse, arrow keys and Enter that leave the volume alone, and M or Esc to go back to the menu during a film. Subtitles keep their colours. For a film you were given, use **Export → Play a menu MKV…**, or `video-menu-studio --play film.mkv`.
+
+- The player is a small web server inside the app that only this computer can reach. It stops when you close the page.
+- Films are not changed. What your browser cannot show, such as HEVC in some browsers or AC-3 sound, is converted while it plays.
+- Picture subtitles (from DVD or Blu-ray) are not shown there yet.
+- The menu is stored in the MKV as an ordinary attachment, `menu.html`, next to the DVD-style menu that VLC uses. Files from older versions of this app work too.
 
 ## In VLC
 
 - Mouse, Up, Down and Enter work on every page.
 - Added subtitles do not come on by themselves after a menu, even when set to show by default. Press V, or choose your preferred subtitle language once in VLC's preferences.
 - Left and Right work on pages with a loop of 8 seconds or less.
-- VLC also changes its volume a little on Up and Down. That is VLC's own behaviour.
+- VLC also changes its volume a little on Up and Down. That is VLC's own behaviour. Use Left and Right instead: they go through every button too, on pages that loop within 8 seconds.
+- Shift+M goes back to the menu during a film.
 - VLC reads the other MKV files in the same folder when it opens a file with menus. In a very large folder that can take a moment.
 - Other players show the first video without the menu.
 
@@ -178,3 +192,5 @@ Not there yet: subtitles, chapter name search, menu music and moving video backg
 ## Licence
 
 GPL-3.0 or later, see [LICENSE](LICENSE). The packages contain other programs with their own licences, listed in their `licenses` folder.
+
+<sub>If you enjoy the program, you can [buy me a coffee](https://paypal.me/hojokaiser).</sub>

@@ -8,7 +8,7 @@ ID = dict(
     MuxingApp=0x4D80, WritingApp=0x5741, Tracks=0x1654AE6B, TrackEntry=0xAE,
     TrackNumber=0xD7, TrackUID=0x73C5, TrackType=0x83, CodecID=0x86,
     FlagLacing=0x9C, Cluster=0x1F43B675, Timestamp=0xE7, Position=0xA7,
-    SimpleBlock=0xA3, BlockGroup=0xA0, Block=0xA1, ReferenceBlock=0xFB,
+    SimpleBlock=0xA3, BlockGroup=0xA0, Block=0xA1, BlockDuration=0x9B, ReferenceBlock=0xFB,
     Cues=0x1C53BB6B, CuePoint=0xBB, CueTime=0xB3, CueTrackPositions=0xB7,
     CueTrack=0xF7, CueClusterPosition=0xF1, Chapters=0x1043A770,
     EditionEntry=0x45B9, EditionUID=0x45BC, EditionFlagDefault=0x45DB,

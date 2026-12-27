@@ -1,6 +1,6 @@
-"""The export code, taken from three files: what both formats need, MKV, and DVD."""
+"""The export code, taken from several files: what all formats need, MKV, DVD, and the menu player."""
 import json
 import os
 
-ROOT, _mkv, _dvd = json.loads(os.environ["VMS_ENGINE"])
-__path__ += [_mkv, _dvd]
+ROOT, *_parts = json.loads(os.environ["VMS_ENGINE"])
+__path__ += _parts

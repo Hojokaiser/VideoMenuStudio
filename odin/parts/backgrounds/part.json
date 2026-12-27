@@ -1,6 +1,6 @@
 {
  "name": "Backgrounds",
- "version": "1.0",
+ "version": "1.1",
  "about": "Picks and animates page backgrounds",
- "notes": "New: change backgrounds quickly, with a live preview"
+ "notes": "Right-click menu: change one page or all pages at once"
 }

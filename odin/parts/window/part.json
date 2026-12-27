@@ -1,6 +1,6 @@
 {
  "name": "Window",
- "version": "1.7",
+ "version": "1.8",
  "about": "Toolbar, mouse and keys",
- "notes": "A QR code to the web page on the start screen"
+ "notes": "Opens a film with its menu: video-menu-studio --play film.mkv"
 }

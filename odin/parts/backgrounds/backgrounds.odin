@@ -81,6 +81,8 @@ state: struct {
 	on:     Range,
 	scroll: f32,
 	fresh:  bool,
+	small:  bool, // the short list of a right click instead of the window
+	at:     V2,
 	lock:   sync.Mutex,
 	answer: string,
 }
@@ -96,9 +98,96 @@ backgrounds_open :: proc(id: string, movie: bool) {
 		return
 	}
 	edit_end(true)
-	state.id, state.on, state.scroll, state.fresh = strings.clone(id), .Movie if movie else .Page, 0, true
+	state.id, state.on, state.scroll, state.fresh, state.small = strings.clone(id), .Movie if movie else .Page, 0, true, false
 	ui.list = id_of(LIST) // nothing behind it answers now
 	play_start(state.id, true)
+}
+
+// The list that a right click on a page opens.
+page_menu :: proc(id: string) {
+	edit_end(true)
+	state.id, state.on, state.fresh, state.small, state.at = strings.clone(id), .Page, true, true, ui.mouse
+	ui.list = id_of(LIST)
+	ui.again = true
+}
+
+@(private = "file")
+short_list :: proc(m: ^Menu) {
+	p := &app.p
+	f := title_by_id(p, flow_of(p, m.id))
+	same := 0
+	for &q in p.menus do if f != nil && flow_of(p, q.id) == f.id do same += 1
+	many := len(p.menus) > 1
+	W :: 330
+	ROW :: 34
+	names := [6]string{"Change background…", "Change background of all pages…", "Use this background on all pages", "Use this background on this movie’s pages", "Remove background", "Edit this page"}
+	can := [6]bool{true, many, many, same > 1 && same < len(p.menus), m.bg_image != "" || m.bg_video != "", app.page != .Design || app.sel != m.id}
+	n := 0
+	for c in can do if c do n += 1
+	H := f32(n) * ROW + 12
+	r := Rect{clamp(state.at.x, 4, max(4, app.size.x - W - 4)), clamp(state.at.y, 4, max(4, app.size.y - H - 4)), W, H}
+	if (ui.pressed || ui.right) && !inside(r, ui.mouse) && !state.fresh {
+		close()
+		return
+	}
+	state.fresh = false
+	ui.cursor, ui.tip = .DEFAULT, ""
+	shade(r, 10)
+	box(r, PANEL, 10)
+	frame(r, LINE, 1, 10)
+	y := r.y + 6
+	for name, i in names {
+		if !can[i] do continue
+		q := Rect{r.x + 6, y, W - 12, ROW}
+		y += ROW
+		if inside(q, ui.mouse) {
+			box(q, HOVER, 6)
+			ui.cursor = .POINTER
+		}
+		text(name, {q.x + 12, q.y + ROW / 2}, 14, FG, maxw = q.w - 20)
+		if !click(id_of("bg.short", i), q) do continue
+		id := strings.clone(m.id, context.temp_allocator)
+		switch i {
+		case 0, 1:
+			backgrounds_open(id, false)
+			if i == 1 do state.on = .All
+			return
+		case 2, 3: spread(m, "" if i == 2 else f.id)
+		case 4: change({.Plain, ""})
+		case 5:
+			select(id)
+			app.page = .Design
+		}
+		close()
+		return
+	}
+}
+
+// Gives the other pages the background of this one, with its movement. only: just the pages of that movie.
+@(private = "file")
+spread :: proc(m: ^Menu, only: string) {
+	remember()
+	p := &app.p
+	from, n := m.id, 0
+	for &q in p.menus {
+		if q.id == from || only != "" && flow_of(p, q.id) != only do continue
+		back := menu_by_id(p, from)
+		q.bg_image, q.bg_video, q.bg_color = strings.clone(back.bg_image), strings.clone(back.bg_video), strings.clone(back.bg_color)
+		q.raw[strings.clone("bg_move")] = json.String(strings.clone(raw_text(back.raw, "bg_move")))
+		drawn(&q)
+		n += 1
+	}
+	say(fmt.tprintf("%d more page%s now %s this background.", n, "" if n == 1 else "s", "has" if n == 1 else "have"))
+	ui.again = true
+}
+
+@(private = "file")
+drawn :: proc(m: ^Menu) { // a cloned DVD page had its texts in the old picture: now they are drawn
+	for &b in m.buttons do if see_through(b) {
+		b.raw["clear"] = json.Boolean(false)
+		b.size = max(b.size, 18)
+		if m.heading == "" do m.heading = m.name
+	}
 }
 
 @(private = "file")
@@ -131,11 +220,7 @@ change :: proc(c: Change) {
 		case .Colour: m.bg_color = strings.clone(c.value)
 		case .Plain, .Move:
 		}
-		for &b in m.buttons do if see_through(b) { // a cloned DVD page had its texts in the old picture: now they are drawn
-			b.raw["clear"] = json.Boolean(false)
-			b.size = max(b.size, 18)
-			if m.heading == "" do m.heading = m.name
-		}
+		drawn(&m)
 	}
 	if n > 1 do say(fmt.tprintf("Changed on %d pages.", n))
 	ui.again = true
@@ -197,6 +282,11 @@ backgrounds_draw :: proc() {
 		m = menu_by_id(p, state.id)
 	}
 
+	if state.small {
+		short_list(m)
+		return
+	}
+
 	W, H := min(f32(960), app.size.x - 40), min(f32(620), app.size.y - 40)
 	r := Rect{(app.size.x - W) / 2, (app.size.y - H) / 2, W, H}
 	if ui.pressed && !inside(r, ui.mouse) && !state.fresh {
@@ -253,7 +343,7 @@ backgrounds_draw :: proc() {
 	}
 	y += 44
 	if button("bg.pic", "Picture…", {x, y, 128, 34}, tip = "Your own picture") do ask(false)
-	if button("bg.vid", "Video…", {x + 136, y, 128, 34}, tip = "A short video or GIF that repeats") do ask(true)
+	if button("bg.vid", "Moving video…", {x + 136, y, 128, 34}, tip = "A short video or GIF that repeats, in MKV, TV files and DVDs") do ask(true)
 	if button("bg.none", "Remove", {x + 272, y, 128, 34}, enabled = m.bg_image != "" || m.bg_video != "", tip = "Back to the plain colour") do change({.Plain, ""})
 
 	// right: pictures to click

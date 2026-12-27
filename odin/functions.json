@@ -948,6 +948,24 @@
    "args": "area: Rect",
    "returns": "",
    "released": true
+  },
+  {
+   "name": "play_menu",
+   "args": "path: string",
+   "returns": "",
+   "released": false
+  },
+  {
+   "name": "player_engine",
+   "args": "",
+   "returns": "-> []u8",
+   "released": false
+  },
+  {
+   "name": "page_menu",
+   "args": "id: string",
+   "returns": "",
+   "released": false
   }
  ],
  "state": {

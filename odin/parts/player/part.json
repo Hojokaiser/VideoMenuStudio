@@ -1,0 +1,6 @@
+{
+ "name": "Menu player",
+ "version": "1.0",
+ "about": "Plays an MKV with its menu in your web browser",
+ "notes": "New: hand pointer, hovering and arrow keys, without VLC"
+}
