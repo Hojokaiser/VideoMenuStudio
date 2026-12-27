@@ -381,6 +381,7 @@ export_page :: proc(area: Rect) {
 		y += paragraph(ex.plan if ex.busy != .Plan else "Working out the quality…", {x, y}, w, 14, SOFT if ex.plan_ok || ex.busy == .Plan else BAD) + 16
 		ready = ex.plan_ok && ex.busy == .None
 	} else do y += paragraph("You get a folder with the menu and each film as an MKV of its own, copied without any loss. Keep them together: the menu finds its films there. Open the menu with Play with menu or in VLC on a computer. The films also play by themselves in any player. For VLC on a TV, use a TV file.", {x, y}, w, 14, SOFT) + 16
+	y += paragraph("The first menu page gets a small “Made with free open source app” line in a free corner. Your films stay as they are.", {x, y}, w, 13, SOFT) + 16
 	if button("x.go", "Choose where to save…", {x, y, 220, 42}, true, ready) do ask_where()
 }
 

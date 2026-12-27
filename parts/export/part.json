@@ -1,7 +1,7 @@
 {
  "id": "export",
  "name": "Export window",
- "version": "1.0",
+ "version": "1.1",
  "about": "Format, quality and progress",
  "needs": {
   "export-dvd": "1.0",

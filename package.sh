@@ -9,18 +9,19 @@ export PARTS=${PARTS:-$HOME/.cache/video-menu-studio-build/parts}
 V=${VERSION:-$(date +%Y.%m.%d.%H.%M)}
 N=VideoMenuStudio-$V
 W=$(mktemp -d); trap 'chmod -R u+w "$W"; rm -rf "$W"' EXIT; chmod 755 "$W"
+credit/seal.py check
 mkdir -p dist
 [ $# -gt 0 ] || set -- flatpak appimage portable store installer parts
 [ -f "$PARTS/list.json" ] || python3 -I packaging/fetch.py
 
 program() { # the program itself with its fonts and licences, in $1
   mkdir -p "$1/fonts" "$1/licenses"
-  cp -r menustudio parts "$1/"; find "$1" -name __pycache__ -prune -exec rm -r {} +
+  cp -r menustudio parts "$1/"; mkdir -p "$1/credit"; cp credit/credit.txt credit/credit.key "$1/credit/"; find "$1" -name __pycache__ -prune -exec rm -r {} +
   local f=/usr/share/fonts/truetype
   cp $f/lato/Lato-{Regular,Bold}.ttf $f/dejavu/DejaVu{Sans,Sans-Bold,Serif,Serif-Bold}.ttf \
      $f/liberation/Liberation{Sans,Serif}-{Regular,Bold}.ttf "$1/fonts/"
   local p; for p in fonts-lato fonts-dejavu-core fonts-liberation; do cp "/usr/share/doc/$p/copyright" "$1/licenses/$p.txt"; done
-  cp packaging/THIRD-PARTY.txt "$1/licenses/"; cp README.md "$1/"; echo "$V" > "$1/VERSION"
+  cp packaging/THIRD-PARTY.txt "$1/licenses/"; cp LICENSE NOTICE "$1/licenses/"; cp README.md "$1/"; echo "$V" > "$1/VERSION"
 }
 
 desktop_files() { # app entry, icon and store page, under $1

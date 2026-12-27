@@ -480,6 +480,7 @@ def export(p, dest, progress=lambda frac, text: None):
     first = p["first"]
     if first["type"] == "menu":
         menus.sort(key=lambda m: m["id"] != first["id"])
+    menus = render.signed(menus, first)
     if not dest.lower().endswith(".mkv"):
         dest += ".mkv"
     folder = dest[:-4]

@@ -89,6 +89,10 @@ for p, (s, fns) in source.items():
     needs[p] = sorted(number[f] for f in shared if owner[f] != p and f not in fns and re.search(rf"(?<![\w.]){f}\(", s))
 
 
+def sealed(part):                             # who made the program: built into one part, see credit/HOW.md
+    return [f for f in (root.parent / "credit/credit.txt", root.parent / "credit/credit.key") if part == "thanks" and f.exists()]
+
+
 def prepare(out):
     if wrong and "--new-contract" not in sys.argv:
         sys.exit("Released parts would not work with this:\n  " + "\n  ".join(wrong) +
@@ -113,6 +117,9 @@ def prepare(out):
         for f in (root / "parts" / p).iterdir():
             if f.is_dir():                    # files that are built into the part
                 shutil.copytree(f, d / f.name)
+        for f in sealed(p):
+            (d / "credit").mkdir(exist_ok=True)
+            shutil.copy(f, d / "credit")
         mine = [f for f in order if owner[f] == p]
         calls = []
         for n in needs[p]:
@@ -152,7 +159,7 @@ def pack(libs, out):
     before = json.loads(known.read_text()) if known.exists() else {}
     index, bad = [], []
     for p, i in parts.items():
-        files = sorted((root / "parts" / p).glob("*.odin")) + sorted(f for f in (root / "parts" / p).glob("*/*") if f.is_file())
+        files = sorted((root / "parts" / p).glob("*.odin")) + sorted(f for f in (root / "parts" / p).glob("*/*") if f.is_file()) + sealed(p)
         content = hashlib.sha256(b"".join(f.name.encode() + b"\0" + f.read_bytes() for f in files)).hexdigest()
         was = before.get(p, {})
         if was.get("version") == i["version"] and was["content"] != content:

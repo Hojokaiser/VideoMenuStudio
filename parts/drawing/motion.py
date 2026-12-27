@@ -203,7 +203,8 @@ class Page:
         self.parts = []       # (button id or "", picture, x, y) for the heading and every button
         for i in ([""] if menu.get("heading") else []) + [b["id"] for b in menu["buttons"]]:
             self.parts.append((i, *render.part(menu, sel, i)))
-        self.rest = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        self.by = render.made_with(menu)
+        self.rest = self.by.copy() if self.by else Image.new("RGBA", (W, H), (0, 0, 0, 0))
         for i, im, x, y in self.parts:
             if i != sel or not i:
                 put(self.rest, im, x, y)
@@ -234,6 +235,8 @@ class Page:
         return max(ends + [min(self.T - 0.2, WAIT + o.get("delay", 0) + OWN) for o in self.m["buttons"] + render.items(self.m) if o.get("appear")])
 
     def arriving(self, im, t):
+        if self.by:
+            im.alpha_composite(self.by)
         for n, part in enumerate(self.parts):
             self.arrive(im, part, n, t)
         return im

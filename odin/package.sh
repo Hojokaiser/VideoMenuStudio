@@ -14,6 +14,7 @@ W=$(mktemp -d); trap 'chmod -R u+w "$W"; rm -rf "$W"' EXIT; chmod 755 "$W"
 RELEASE=; WHAT=()
 for x in "$@"; do [ "$x" = --release ] && RELEASE=$x || WHAT+=("$x"); done
 [ ${#WHAT[@]} -gt 0 ] || WHAT=(flatpak appimage portable installer store parts)
+../credit/seal.py check
 mkdir -p "$DIST/odin/parts"
 [ -f "$PARTS/list.json" ] || python3 -I "$P/fetch.py"
 if [ -z "${NOBUILD:-}" ]; then ./build.sh; ./windows.sh; fi
@@ -23,7 +24,7 @@ texts() { # licences and the like, in $1
   mv "$1"/fonts/*-licence.txt "$1/licenses/"
   cp packaging/THIRD-PARTY.txt "$1/licenses/"; cp "$(dirname "${ODIN:-../../../../tools/odin/odin}")/LICENSE" "$1/licenses/Odin.txt" 2>/dev/null || true
   tar --zstd -xOf "$(ls "$HOME"/.cache/audio-book-studio-build/pkg/mingw-w64-ucrt-x86_64-sdl3-3*.zst | tail -1)" ucrt64/share/licenses/SDL3/LICENSE.txt > "$1/licenses/SDL3.txt"
-  cp ../README.md "$1/"; cp ../LICENSE "$1/licenses/VideoMenuStudio.txt"; echo "$V" > "$1/VERSION"
+  cp ../README.md "$1/"; cp ../LICENSE "$1/licenses/VideoMenuStudio.txt"; cp ../NOTICE "$1/licenses/VideoMenuStudio-NOTICE.txt"; echo "$V" > "$1/VERSION"
 }
 linux() { mkdir -p "$1"; cp -r bin/video-menu-studio bin/parts bin/fonts bin/updates.txt "$1/"; texts "$1"; }
 

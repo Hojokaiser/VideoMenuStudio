@@ -4,7 +4,7 @@
  "version": "1.2",
  "about": "Writes a DVD disc image with menus and coloured subtitles",
  "needs": {
-  "drawing": "1.0",
+  "drawing": "1.2",
   "project": "1.0",
   "system": "1.0",
   "screen": "1.0"

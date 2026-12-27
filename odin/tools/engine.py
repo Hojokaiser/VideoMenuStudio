@@ -5,7 +5,8 @@ here = pathlib.Path(__file__).resolve().parent.parent
 py = here.parent / "parts"
 SETS = {
     "export": {"__main__.py": here / "engine/__main__.py", "menustudio/__init__.py": here / "engine/__init__.py", "menustudio/host.py": py / "system/host.py",
-               "menustudio/rules.py": py / "project/rules.py", "menustudio/render.py": py / "drawing/render.py", "menustudio/motion.py": py / "drawing/motion.py"},
+               "menustudio/rules.py": py / "project/rules.py", "menustudio/render.py": py / "drawing/render.py", "menustudio/motion.py": py / "drawing/motion.py", "menustudio/credit.py": py / "drawing/credit.py", "menustudio/icon.png": py / "drawing/icon.png",
+               "menustudio/credit/credit.txt": here.parent / "credit/credit.txt", "menustudio/credit/credit.key": here.parent / "credit/credit.key"},
     "export-mkv": {"build.py": py / "export-mkv/build.py", "ebml.py": py / "mkv-file/ebml.py"},
     "export-dvd": {n: py / "export-dvd" / n for n in ("dvd.py", "dvdsubs.py", "udf.py")},
     "player": {n: py / "player" / n for n in ("page.py", "player.py", "webmenu.py")},

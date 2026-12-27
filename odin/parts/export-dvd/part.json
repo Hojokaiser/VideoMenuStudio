@@ -1,6 +1,6 @@
 {
  "name": "DVD export",
- "version": "1.1",
+ "version": "1.2",
  "about": "Writes a DVD disc image",
  "notes": "DVD images without a disc size limit, for the TV"
 }

@@ -602,6 +602,7 @@ def export(p, dest, system="pal", disc="dvd5", progress=lambda frac, text: None)
     first = p["first"]
     if first["type"] == "menu":
         menus.sort(key=lambda m: m["id"] != first["id"])
+    menus = render.signed(menus, first, 3)
     # pages first, then one helper per video that starts it at the chosen chapter
     page = {m["id"]: i for i, m in enumerate(menus, 1)}
     launch = {t["id"]: len(menus) + i for i, t in enumerate(p["titles"], 1)}

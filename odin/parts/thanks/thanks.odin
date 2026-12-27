@@ -3,52 +3,92 @@ package vms
 // The way to the web page, in the bottom left corner of the start screen: scan the code with a phone, or click.
 // It must never ask for attention: small, soft colours, no filled buttons.
 
+// The addresses and the code come only from credit/credit.txt, which is built in. Its first line is a seal (RSA-4096 with SHA-512) that
+// only the maker's private key can make; the public half is built in too. In a changed copy the window shows changed_draw and nothing else.
+
+import "core:crypto/rsa"
+import "core:encoding/hex"
+import "core:encoding/json"
+import "core:fmt"
+import "core:strings"
 import sdl "vendor:sdl3"
 
 @(private = "file")
-SITE :: "https://hojokaiser.github.io/VideoMenuStudio/"
+Credit :: struct {
+	app, maker, page, coffee: string,
+	words, code:              []string, // the code leads to the page: one text per row, 1 is a dark dot
+}
 
-// The QR code of SITE + "#coffee". One number per row, the highest bit is on the left.
-@(private = "file", rodata)
-code := [33]u64 {
-	0x1fc9fb27f, 0x1048f9441, 0x175c9cf5d, 0x17535235d,
-	0x175c24b5d, 0x1059f1841, 0x1fd55557f, 0x1525e00,
-	0x17cce877c, 0xf0407a6d, 0x8f435016, 0xb3c53ede,
-	0x11cb0478a, 0x4ac7b2cb, 0x1a43c58ca, 0x150b95dcc,
-	0x45c887b5, 0x1299dbe6d, 0x144ef81b6, 0xaa66ff3c,
-	0x1cf5279a, 0x1b3aa7ac9, 0x16d0f017e, 0x129623c1c,
-	0x1a4ea85f2, 0x14d6115, 0x1fc9a4756, 0x105e92f1e,
-	0x175b445f9, 0x175b73a9f, 0x17588ce6c, 0x104d97c9c,
-	0x1fd34d7a2,
+// tools/parts.py puts the folder credit/ here. Without it the program can be built, but it does not start.
+@(private = "file")
+FILE := #load("credit/credit.txt", string) or_else ""
+@(private = "file")
+KEY := #load("credit/credit.key", string) or_else ""
+
+@(private = "file")
+SIGN :: 1024 // hex digits
+@(private = "file")
+state: enum {New, Changed, Genuine}
+@(private = "file")
+says: Credit
+
+// Whether the credit is as its maker sealed it.
+credit_genuine :: proc() -> bool {
+	if state == .New do state = check() ? .Genuine : .Changed
+	return state == .Genuine
+}
+
+@(private = "file")
+check :: proc() -> bool {
+	if len(FILE) < SIGN + 5 || len(KEY) < SIGN || FILE[:3] != "// " || FILE[SIGN + 3] != '\n' do return false
+	sign, a := hex.decode(transmute([]u8)FILE[3:][:SIGN], context.temp_allocator)
+	n, b := hex.decode(transmute([]u8)KEY[:SIGN], context.temp_allocator)
+	if a != nil || b != nil do return false
+	body := transmute([]u8)FILE[SIGN + 4:]
+	key: rsa.Public_Key
+	if !rsa.public_key_set_bytes(&key, n, {1, 0, 1}) || !rsa.verify_pkcs1(&key, .SHA512, body, sign) do return false
+	return json.unmarshal(body, &says) == nil && says.page != ""
+}
+
+// All that a changed copy shows. The address is written here, because the changed file cannot be trusted.
+changed_draw :: proc() {
+	REAL :: "https://hojokaiser.github.io/VideoMenuStudio/"
+	W, H := app.size.x, app.size.y
+	ui.cursor, ui.tip = .DEFAULT, ""
+	box({0, 0, W, H}, BG)
+	text("This copy was changed", {W / 2, H / 2 - 40}, 26, FG, true, align = .Centre)
+	text("The real Video Menu Studio is free, for everyone:", {W / 2, H / 2}, 15, SOFT, align = .Centre)
+	if quiet_link(REAL, {(W - text_width(REAL, 13)) / 2, H / 2 + 30}) do _ = sdl.OpenURL(REAL)
 }
 
 thanks_draw :: proc(area: Rect) {
-	n :: len(code)
+	if !credit_genuine() do return
+	n := len(says.code)
 	whole := proc(v: f32) -> f32 {return f32(int(v * gr.k + 0.5)) / gr.k} // whole dots stay sharp
 	dot := whole(3)
-	side := dot * (n + 8) // a white edge of four dots, which phones need
+	side := dot * f32(n + 8) // a white edge of four dots, which phones need
 	q := Rect{whole(area.x + 20), whole(area.y + area.h - 20 - side), side, side}
 	if area.w < side + 260 || area.h < side + 150 do return
 	hot := over(q)
 	box(q, {1, 1, 1, 1} if hot else {0.72, 0.73, 0.76, 1}, 8) // soft until somebody wants it
-	for row, y in code {
+	for row, y in says.code {
 		for x := 0; x < n; {
-			if row >> uint(n - 1 - x) & 1 == 0 {
+			if row[x] != '1' {
 				x += 1
 				continue
 			}
 			from := x
-			for x < n && row >> uint(n - 1 - x) & 1 == 1 do x += 1
+			for x < n && row[x] == '1' do x += 1
 			box({q.x + dot * f32(from + 4), q.y + dot * f32(y + 4), dot * f32(x - from), dot}, {0.05, 0.05, 0.08, 1})
 		}
 	}
 	if hot {
 		ui.cursor, ui.tip = .POINTER, "Opens the web page"
-		if ui.pressed do web("#coffee")
+		if ui.pressed do web(says.page)
 	}
 	x, y := q.x + side + 16, q.y + side - 40
-	if quiet_link("Downloads", {x, y}) do web("#download")
-	if quiet_link("Buy me a coffee", {x, y + 26}) do web("#coffee")
+	if quiet_link("Downloads", {x, y}) do web(strings.concatenate({says.page, "#download"}, context.temp_allocator))
+	if quiet_link("Buy me a coffee", {x, y + 26}) do web(says.coffee)
 }
 
 @(private = "file")
@@ -61,6 +101,6 @@ quiet_link :: proc(label: string, p: V2) -> bool {
 }
 
 @(private = "file")
-web :: proc(place: string) {
-	if !sdl.OpenURL(cstring(SITE + "#coffee") if place == "#coffee" else cstring(SITE + "#download")) do say("Could not open the browser. The page is " + SITE)
+web :: proc(address: string) {
+	if !sdl.OpenURL(strings.clone_to_cstring(address, context.temp_allocator)) do say(fmt.tprintf("Could not open the browser. The page is %s", address))
 }

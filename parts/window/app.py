@@ -11,7 +11,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 import menustudio
 
-from . import build, model, render
+from . import build, credit, model, render
 from .componentsui import ComponentsView
 from .designview import DesignView
 from .exportui import ExportView
@@ -80,7 +80,12 @@ class Window(Adw.ApplicationWindow, FlowView, DesignView, Panel, ExportView, Com
                                description="Add a video, or drop one here. You get a finished menu right away and can change everything.")
         big = tool("list-add-symbolic", "Add a video", self.add_video, "Add video", ["pill", "suggested-action"])
         big.set_halign(Gtk.Align.CENTER)
-        empty.set_child(big)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=40)
+        box.append(big)
+        coffee = Gtk.Label(use_markup=True, css_classes=["caption", "dim-label"],
+                           label=f'<a href="{GLib.markup_escape_text(credit.read()["coffee"])}">Buy me a coffee</a>')
+        box.append(coffee)
+        empty.set_child(box)
         self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.pages.add_named(empty, "empty")
         self.pages.add_named(split, "main")
@@ -322,15 +327,26 @@ class Window(Adw.ApplicationWindow, FlowView, DesignView, Panel, ExportView, Com
 
 
 
+def changed_copy(app):
+    """All that a copy with a changed credit shows."""
+    page = Adw.StatusPage(title="This copy was changed", description="The real Video Menu Studio is free, for everyone:",
+                          child=Gtk.Label(use_markup=True, label=f'<a href="{credit.REAL}">{credit.REAL}</a>'))
+    view = Adw.ToolbarView(content=page)
+    view.add_top_bar(Adw.HeaderBar())
+    return Adw.ApplicationWindow(application=app, title="Video Menu Studio", default_width=640, default_height=420, content=view)
+
+
 class App(Adw.Application):
     def __init__(self):
         super().__init__(application_id="io.github.hojokaiser.VideoMenuStudio", flags=Gio.ApplicationFlags.HANDLES_OPEN)
 
     def do_activate(self):
-        (self.props.active_window or Window(self)).present()
+        (self.props.active_window or (Window(self) if credit.read() else changed_copy(self))).present()
 
     def do_open(self, files, n, hint):
         self.do_activate()
+        if not credit.read():
+            return
         paths = [f.get_path() for f in files if f.get_path()]
         w = self.props.active_window
         if len(paths) == 1 and paths[0].endswith(".mkv") and build.read_project(paths[0]):

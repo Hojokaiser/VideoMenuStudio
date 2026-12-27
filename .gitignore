@@ -5,3 +5,4 @@
 /odin/bin-windows
 __pycache__
 /packaging/windows/identity.json
+/keys

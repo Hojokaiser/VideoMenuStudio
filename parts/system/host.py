@@ -8,6 +8,11 @@ import tempfile
 
 from . import ROOT
 
+
+class Changed(Exception):
+    """The sealed credit is not as its maker made it."""
+
+
 WINDOWS = os.name == "nt"
 CLEAN_ENV = None         # set by packaging/start.py: the settings other programs should start with
 # "flatpak", "appimage", "windows" or "" when run from the source folder

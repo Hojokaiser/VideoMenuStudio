@@ -1,11 +1,12 @@
 """Draws menu pages. The editor preview and the exported video share this."""
 import atexit
 import functools
+import io
 import os
 import tempfile
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
-from . import host
+from . import credit, host
 from .host import font_file
 
 W, H = 1024, 576      # VLC's button coordinates are 10 bit, so 1023 is the limit
@@ -172,6 +173,52 @@ def fit_text(d, text, fam, bold, size, maxw):
     return font(fam, bold, size)
 
 
+def made_with(menu):
+    """The small "Made with" line on the first page of an exported menu, in a corner that is free, or None."""
+    if not menu.get("credit"):
+        return None
+    by = credit.read()
+    if not by:
+        raise host.Changed("This copy was changed. The real Video Menu Studio is free: " + credit.REAL)
+    code, dot, gap = by["small"], menu["credit"], 10
+    side = dot * (len(code) + 8)                 # with a white edge of four dots, which phones need
+    small, big = font("Lato", False, 13 * SS), font("Lato", True, 16 * SS)
+    wide = round(max(small.getlength(by["words"][0]), big.getlength(by["words"][1]) + 26 * SS) / SS) + gap + side
+    spots = [(x, y, wide, side) for y in (H - 24 - side, 24) for x in (W - 36 - wide, 36)]
+    size = menu.get("heading_size", 54)
+    taken = [(b["x"], b["y"], b["w"], b["h"]) for b in menu["buttons"]] + [(i["x"], i["y"], i["w"], i["h"]) for i in items(menu)]
+    taken += [(80, menu.get("heading_y", 70) - size / 2, W - 160, size)] if menu.get("heading") else []
+    clear = lambda s: not any(s[0] < x + w and x < s[0] + s[2] and s[1] < y + h and y < s[1] + s[3] for x, y, w, h in taken)
+    x, y = next((s for s in spots if clear(s)), spots[0])[:2]
+    words = Image.new("RGBA", ((wide - side - gap) * SS, side * SS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(words)
+    fg, right = menu.get("fg", "#ffffff"), words.width
+    for text, f, at in ((by["words"][0], small, side * SS * 0.33), (by["words"][1], big, side * SS * 0.64)):
+        d.text((right + 1, at + 2), text, font=f, fill=(0, 0, 0, 150), anchor="rm")
+        d.text((right, at), text, font=f, fill=rgba(fg, 205), anchor="rm")
+    icon = Image.open(io.BytesIO(credit.part_of_me("icon.png"))).convert("RGBA").resize((20 * SS, 20 * SS), Image.LANCZOS)
+    words.alpha_composite(icon, (int(right - big.getlength(by["words"][1]) - 26 * SS), round(side * SS * 0.64) - 10 * SS))
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    im.alpha_composite(words.resize((words.width // SS, side), Image.LANCZOS), (x, y))
+    tile = rounded(Image.new("RGBA", (side, side), (226, 228, 232, 255)), 6)
+    d = ImageDraw.Draw(tile)
+    for r, row in enumerate(code):
+        for k, v in enumerate(row):
+            if v == "1":
+                d.rectangle((dot * (k + 4), dot * (r + 4), dot * (k + 5) - 1, dot * (r + 5) - 1), fill=(18, 18, 24, 255))
+    im.alpha_composite(tile, (x + wide - side, y))
+    return im
+
+
+def signed(menus, first, dot=2):
+    """The pages for an export: the first one says what made it. The project itself is not changed.
+
+    dot: the size of the QR code's dots; a DVD has fewer pixels, so there phones need larger ones.
+    """
+    at = next((i for i, m in enumerate(menus) if m["id"] == first.get("id")), 0)
+    return [dict(m, credit=dot) if i == at else m for i, m in enumerate(menus)]
+
+
 def overlay(menu, selected=None, only=None, area=None):
     """Transparent W x H layer: heading and buttons, one of them highlighted.
 
@@ -226,7 +273,9 @@ def overlay(menu, selected=None, only=None, area=None):
             d.text(((x0 + x1) / 2, (y0 + y1) / 2), b["label"], font=f,
                    fill=((20, 20, 20, 255) if lum > 120 else (255, 255, 255, 255)) if on else rgba(fg),
                    anchor="mm")
-    return im.resize((aw, ah), Image.LANCZOS)
+    im = im.resize((aw, ah), Image.LANCZOS)
+    by = made_with(menu) if only is None and not area else None
+    return Image.alpha_composite(by, im) if by else im
 
 
 def part(menu, selected, i):

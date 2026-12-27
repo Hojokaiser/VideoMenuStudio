@@ -189,8 +189,12 @@ inside) in `~/.local/share/video-menu-studio/odin/templates/own/`. The pictures 
 
 Not there yet: subtitles, chapter name search, menu music and moving video backgrounds, several buttons at once.
 
+## The sealed credit
+
+`credit/credit.txt` holds the "Made with" line, the web page with its QR code and the coffee link. Its first line is a seal (RSA-4096 with SHA-512) that only the maker's private key can make; `credit/credit.key` is the public half. Both editions check it when they start, and a copy whose file was changed says so and opens nothing. The file comes with the source, so compiling needs no key: leave `credit/credit.txt` as it is. `credit/seal.py check` tells whether a copy is the maker's own.
+
 ## Licence
 
-GPL-3.0 or later, see [LICENSE](LICENSE). The packages contain other programs with their own licences, listed in their `licenses` folder.
+GPL-3.0 or later, see [LICENSE](LICENSE), with the credit terms in [NOTICE](NOTICE). The packages contain other programs with their own licences, listed in their `licenses` folder.
 
 <sub>If you enjoy the program, you can [buy me a coffee](https://paypal.me/hojokaiser).</sub>

@@ -124,6 +124,7 @@ shortcuts :: proc() {
 }
 
 handle :: proc(e: ^sdl.Event) {
+	if e.type == .DROP_FILE && !credit_genuine() do return
 	#partial switch e.type {
 	case .QUIT: if may_leave() do app.quit = true
 	case .MOUSE_MOTION: ui.mouse = {e.motion.x, e.motion.y}
@@ -162,6 +163,12 @@ one_frame :: proc(ren: ^sdl.Renderer) {
 	sdl.GetRenderOutputSize(ren, &pw, &ph)
 	app.size = {f32(w), f32(h)}
 	frame_begin(f32(pw), f32(ph), f32(pw) / f32(max(1, w)))
+	if !credit_genuine() {
+		changed_draw()
+		flush()
+		sdl.SetWindowTitle(app.win, "Video Menu Studio")
+		return
+	}
 	take_answers()
 	components_poll()
 	edit_keys()
@@ -214,6 +221,8 @@ into_app_grid :: proc() {
 
 window_start :: proc(h: ^Host) -> bool {
 	args := h.args
+	genuine := credit_genuine() // a changed copy opens nothing: it only says so
+	if !genuine && (len(args) == 0 || args[0] != "--script") do args = nil
 	flow.zoom = 1
 	design.grid, design.snap, design.step = true, true, 32
 	if len(args) == 3 && args[0] == "--convert" { // for tests: open and save again
@@ -222,7 +231,7 @@ window_start :: proc(h: ^Host) -> bool {
 		app.quit = true
 		return true
 	}
-	into_app_grid()
+	if genuine do into_app_grid()
 	_ = sdl.SetAppMetadata("Video Menu Studio", "2.0", "io.github.hojokaiser.VideoMenuStudio")
 	ren: ^sdl.Renderer
 	if !sdl.Init({.VIDEO}) || !sdl.CreateWindowAndRenderer("Video Menu Studio", 1360, 820, {.RESIZABLE, .HIGH_PIXEL_DENSITY}, &app.win, &ren) {
@@ -246,7 +255,8 @@ window_start :: proc(h: ^Host) -> bool {
 		if args[i] == "--script" && i + 1 < len(args) {
 			script_open(args[i + 1])
 			i += 1
-		} else if args[i] == "--play" && i + 1 < len(args) {
+		} else if !genuine do continue
+		else if args[i] == "--play" && i + 1 < len(args) {
 			play_menu(args[i + 1])
 			i += 1
 		} else if strings.has_suffix(args[i], ".menustudio") || strings.has_suffix(args[i], ".json") do open_project(args[i])
