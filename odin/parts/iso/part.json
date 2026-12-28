@@ -1,0 +1,8 @@
+{
+ "name": "ISO maker",
+ "version": "1.0",
+ "about": "Writes disc images",
+ "notes": "Now a component of its own",
+ "kind": "maker",
+ "of": "format-dvd"
+}

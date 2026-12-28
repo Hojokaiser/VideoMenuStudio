@@ -1,6 +1,8 @@
 """Puts Python, GTK and FFmpeg together for a package and leaves out what the app never loads.
 
-  tree.py linux|windows <parts folder> <new folder> [--no-gtk]     --no-gtk: only Python, Pillow and FFmpeg, for the Odin edition
+  tree.py linux|windows <parts folder> <new folder> [--no-gtk | --ffmpeg]
+
+  --no-gtk: only Python, Pillow and FFmpeg, for the Odin edition; --ffmpeg: FFmpeg alone, for its own update
 """
 import concurrent.futures as cf
 import glob, io, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
@@ -8,7 +10,8 @@ import glob, io, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfi
 KIND, PARTS, OUT = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
 WIN = KIND == "windows"
 PY = "python3.14"
-LEAN = "--no-gtk" in sys.argv
+ALONE = "--ffmpeg" in sys.argv
+LEAN = ALONE or "--no-gtk" in sys.argv
 # what the program uses through GObject introspection, with everything those need
 TYPELIBS = """Adw-1 Gtk-4.0 Gdk-4.0 GdkPixbuf-2.0 Gsk-4.0 Graphene-1.0 Pango-1.0 PangoCairo-1.0 HarfBuzz-0.0 freetype2-2.0
 cairo-1.0 GLib-2.0 GLibUnix-2.0 GLibWin32-2.0 GObject-2.0 Gio-2.0 GioUnix-2.0 GioWin32-2.0 GModule-2.0 GIRepository-3.0 GIRepository-2.0
@@ -69,16 +72,19 @@ with tempfile.TemporaryDirectory() as tmp:
     if not WIN:
         find |= {p.name: p for p in (src / "lib/pulseaudio").glob("*.so*")}
     OUT.mkdir(parents=True)
-    tree(src, f"lib/{PY}", shutil.ignore_patterns(*JUNK))
-    for x in (OUT / "lib" / PY / "site-packages").iterdir():
-        if x.name not in (("PIL",) if LEAN else ("gi", "PIL", "cairo")) and not x.name.lower().startswith("pillow" if LEAN else ("pygobject", "pillow")):
-            shutil.rmtree(x) if x.is_dir() else x.unlink()
-    for x in ["_tkinter", "_test", "_ctypes_test", "_curses", "readline", "xx"]:
-        for f in glob.glob(str(OUT / "lib" / PY / "lib-dynload" / (x + "*"))):
+    if not ALONE:
+        tree(src, f"lib/{PY}", shutil.ignore_patterns(*JUNK))
+        for x in (OUT / "lib" / PY / "site-packages").iterdir():
+            if x.name not in (("PIL",) if LEAN else ("gi", "PIL", "cairo")) and not x.name.lower().startswith("pillow" if LEAN else ("pygobject", "pillow")):
+                shutil.rmtree(x) if x.is_dir() else x.unlink()
+        for x in ["_tkinter", "_test", "_ctypes_test", "_curses", "readline", "xx"]:
+            for f in glob.glob(str(OUT / "lib" / PY / "lib-dynload" / (x + "*"))):
+                os.remove(f)
+        for f in glob.glob(str(OUT / "lib" / PY / "site-packages/PIL/_imagingtk*")) + glob.glob(str(OUT / "lib" / PY / "site-packages/PIL/_avif*")):
             os.remove(f)
-    for f in glob.glob(str(OUT / "lib" / PY / "site-packages/PIL/_imagingtk*")) + glob.glob(str(OUT / "lib" / PY / "site-packages/PIL/_avif*")):
-        os.remove(f)
     exes = ["python.exe", "pythonw.exe", "ffmpeg.exe", "ffprobe.exe"] if WIN else [PY, "ffmpeg", "ffprobe"]
+    if ALONE:
+        exes = [x for x in exes if x.startswith("ff")]
     if WIN and not LEAN:       # opens web pages and files for GLib
         exes += [p.name for p in (src / "bin").glob("gspawn-win64-helper*.exe")]
     for x in exes:
@@ -147,7 +153,8 @@ with tempfile.TemporaryDirectory() as tmp:
         for f in [*OUT.glob("lib/*.so*"), *OUT.glob("bin/*")]:
             os.chmod(f, 0o755)
             subprocess.run(["strip", "--strip-unneeded", f], stderr=subprocess.DEVNULL)
-    subprocess.run([PY, "-m", "compileall", "-q", "-j4", "--invalidation-mode", "unchecked-hash", "-s", OUT, "-p", "/", OUT / "lib" / PY], check=True)
+    if not ALONE:
+        subprocess.run([PY, "-m", "compileall", "-q", "-j4", "--invalidation-mode", "unchecked-hash", "-s", OUT, "-p", "/", OUT / "lib" / PY], check=True)
     size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
     big = sorted(((p.stat().st_size >> 20, p.name) for p in OUT.rglob("*") if p.is_file()), reverse=True)[:12]
     print(f"{KIND}: {size >> 20} MB,", big)

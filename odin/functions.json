@@ -978,6 +978,24 @@
    "args": "",
    "returns": "-> bool",
    "released": true
+  },
+  {
+   "name": "component_version",
+   "args": "id: string",
+   "returns": "-> string",
+   "released": false
+  },
+  {
+   "name": "components_missing",
+   "args": "needs: map[string]string, encoders: []string",
+   "returns": "-> string",
+   "released": false
+  },
+  {
+   "name": "python_program",
+   "args": "",
+   "returns": "-> string",
+   "released": false
   }
  ],
  "state": {

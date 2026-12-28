@@ -1,0 +1,7 @@
+{
+ "name": "DVD",
+ "version": "1.0",
+ "about": "A disc image to burn, or a file for VLC on a TV",
+ "notes": "Now a component of its own",
+ "kind": "format"
+}

@@ -1,6 +1,7 @@
 package vms
 
-// The Export page. The work is done by a second program, the export code in engine.zip, so this window stays quick.
+// The Export page. It knows no format by itself: it shows what the format.json of each installed format says, and
+// starts the makers named there. The work is done by a second program, so this window stays quick.
 
 import "base:runtime"
 import "core:encoding/json"
@@ -18,10 +19,32 @@ Work :: enum {None, Plan, Export, Watch}
 @(private = "file")
 Job :: struct {cmd: []string, what: Work, turn: int}
 
+// What a format.json says.
+@(private = "file")
+Option :: struct {id, name, tip, suffix: string}
+@(private = "file")
+Setting :: struct {id, name: string, options: []Option}
+@(private = "file")
+Rule :: struct {count: string, most: int, say: string} // count: films, pages, or buttons on one page
+@(private = "file")
+Format :: struct {
+	id, name, about, file, file_kind, suffix, play, start, note: string,
+	order:                                                       int,
+	plan:                                                        bool,
+	needs:                                                       map[string]string, // component: lowest version
+	encoders:                                                    []string,
+	rules:                                                       []Rule,
+	choices:                                                     []Setting,
+}
+
 @(private = "file")
 ex: struct {
-	open, loaded, dvd, ntsc, large: bool,
-	tv:          bool, // a DVD image for VLC on a TV: dvd is on too, and no disc limits its size
+	open, loaded: bool,
+	formats:     []Format,
+	made_from:   string, // the versions of the formats in that list
+	format:      string, // the chosen one
+	chosen:      map[string]string, // setting: option, for all formats together
+	name_end:    string, // of the export that runs or was made last
 	lock:        sync.Mutex, // for everything below
 	busy:        Work, // Export while an export runs
 	turn:        int, // which question about the quality is the latest
@@ -45,9 +68,7 @@ export_shown :: proc() -> bool {return ex.open}
 export_open :: proc(on: bool) {
 	if on && !ex.loaded {
 		ex.loaded = true
-		s, _ := os.read_entire_file_from_path(in_data("export.txt"), context.temp_allocator)
-		ex.dvd, ex.ntsc, ex.large = strings.contains(string(s), "dvd"), strings.contains(string(s), "ntsc"), strings.contains(string(s), "large")
-		ex.tv = ex.dvd && strings.contains(string(s), "tv")
+		read_choice()
 	}
 	if on && !ex.open {
 		edit_end(true)
@@ -57,38 +78,103 @@ export_open :: proc(on: bool) {
 	ex.open = on
 }
 
-// Python and its pictures library come with the packages; a program from the source folder uses the system's.
-@(private = "file")
-python :: proc() -> string {
-	for name in ([3]string{"tools/bin/python.exe", "tools/bin/python3.14", "tools/bin/python3"}) {
-		p := strings.concatenate({host.app_dir, "/", name}, context.temp_allocator)
-		if os.exists(p) do return p
-	}
-	return "python3"
-}
-
-// Starts the export code. Its answers arrive in listen.
+// Starts the export code with all makers that are here. Its answers arrive in listen.
 @(private = "file")
 engine :: proc(what: Work, args: []string) -> bool {
-	files := [4]string{"export", "export-mkv", "export-dvd", "player"}
-	_ = os.make_directory_all(in_data("engine"))
-	cmd := make([dynamic]string)
-	append(&cmd, strings.clone(python()), "-I", "-B")
-	for data, i in ([4][]u8{#load("engine/engine.zip"), export_mkv_engine(), export_dvd_engine(), player_engine()}) {
-		path := strings.clone(in_data(fmt.tprintf("engine/%s.zip", files[i])))
-		old, _ := os.read_entire_file_from_path(path, context.temp_allocator)
-		if string(old) != string(data) {
-			tmp := strings.concatenate({path, ".tmp"}, context.temp_allocator)
-			if os.write_entire_file(tmp, data) != nil || os.rename(tmp, path) != nil do return false
-		}
-		append(&cmd, path)
-		if i == 0 do append(&cmd, strings.clone(host.app_dir))
-	}
+	cmd, ok := engine_command()
+	if !ok do return false
 	for a in args do append(&cmd, strings.clone(a))
 	j := new(Job)
 	j^ = {cmd[:], what, ex.turn}
 	thread.create_and_start_with_data(j, listen, self_cleanup = true)
 	return true
+}
+
+@(private = "file")
+engine_command :: proc() -> (cmd: [dynamic]string, ok: bool) {
+	write :: proc(id: string, data: []u8) -> (path: string, ok: bool) {
+		path = strings.clone(in_data(fmt.tprintf("engine/%s.zip", id)))
+		old, _ := os.read_entire_file_from_path(path, context.temp_allocator)
+		if string(old) == string(data) do return path, true
+		tmp := strings.concatenate({path, ".tmp"}, context.temp_allocator)
+		return path, os.write_entire_file(tmp, data) == nil && os.rename(tmp, path) == nil
+	}
+	_ = os.make_directory_all(in_data("engine"))
+	append(&cmd, strings.clone(python_program()), "-I", "-B", write("export", #load("engine/engine.zip")) or_return, strings.clone(host.app_dir))
+	count := len(cmd)
+	append(&cmd, "", write("player", player_engine()) or_return)
+	for c in registry.list do if len(c.engine) > 0 && component_version(c.id) == c.version do append(&cmd, write(c.id, c.engine) or_return)
+	cmd[count] = fmt.aprint(len(cmd) - count - 1)
+	return cmd, true
+}
+
+// The formats that are installed. Read again when one was updated.
+@(private = "file")
+formats :: proc() -> []Format {
+	b := strings.builder_make(context.temp_allocator)
+	for c in registry.list do if c.kind == "format" && component_version(c.id) == c.version do fmt.sbprintf(&b, "%s-%s ", c.id, c.version)
+	if now := strings.to_string(b); now != ex.made_from {
+		list: [dynamic]Format
+		for c in registry.list do if c.kind == "format" && component_version(c.id) == c.version {
+			f: Format
+			if json.unmarshal(transmute([]u8)c.json, &f) != nil do continue
+			f.id = c.id
+			at := 0
+			for at < len(list) && list[at].order <= f.order do at += 1
+			inject_at(&list, at, f)
+		}
+		ex.made_from, ex.formats, ex.asked = strings.clone(now), list[:], ""
+	}
+	return ex.formats
+}
+@(private = "file")
+format :: proc() -> ^Format {
+	all := formats()
+	for &f in all do if f.id == ex.format do return &f
+	return &all[0] if len(all) > 0 else nil
+}
+@(private = "file")
+chosen :: proc(c: Setting) -> Option { // the first option is the usual one
+	for o in c.options do if o.id == ex.chosen[c.id] do return o
+	return c.options[0] if len(c.options) > 0 else {}
+}
+@(private = "file")
+choose :: proc(setting, option: string) {
+	if setting in ex.chosen do ex.chosen[setting] = strings.clone(option)
+	else do ex.chosen[strings.clone(setting)] = strings.clone(option)
+}
+@(private = "file")
+choice_args :: proc(f: ^Format, args: ^[dynamic]string) {
+	for c in f.choices do append(args, fmt.tprintf("%s=%s", c.id, chosen(c).id))
+}
+// What the project has too much of for this format, or "".
+@(private = "file")
+too_much :: proc(f: ^Format) -> string {
+	for r in f.rules {
+		n := 0
+		switch r.count {
+		case "films": n = len(app.p.titles)
+		case "pages": n = len(app.p.menus)
+		case "buttons": for m in app.p.menus do n = max(n, len(m.buttons))
+		}
+		if n > r.most do return r.say
+	}
+	return ""
+}
+
+@(private = "file")
+read_choice :: proc() {
+	kept: struct {format: string, choices: map[string]string}
+	if data, err := os.read_entire_file_from_path(in_data("export.json"), context.allocator); err == nil && json.unmarshal(data, &kept) == nil {
+		ex.format = kept.format
+		for k, v in kept.choices do choose(k, v)
+		return
+	}
+	data, _ := os.read_entire_file_from_path(in_data("export.txt"), context.temp_allocator) // from before version 1.4
+	old := string(data)
+	ex.format = "format-dvd" if strings.contains(old, "dvd") else "format-mkv"
+	choose("system", "ntsc" if strings.contains(old, "ntsc") else "pal")
+	choose("disc", "tv" if strings.contains(old, "tv") else "dvd9" if strings.contains(old, "large") else "dvd5")
 }
 
 @(private = "file")
@@ -209,9 +295,15 @@ hear :: proc(j: ^Job, s: string, end: bool) {
 
 @(private = "file")
 begin :: proc(dest: string) { // the lock is held
-	end := ".iso" if ex.dvd else ".mkv"
+	f := format()
+	if f == nil do return
+	if bad := components_missing(f.needs, f.encoders); bad != "" {
+		ex.problem = strings.clone(bad)
+		return
+	}
 	delete(ex.dest)
-	ex.dest = strings.clone(dest) if strings.equal_fold(filepath.ext(dest), end) else strings.concatenate({dest, end})
+	ex.dest = strings.clone(dest) if strings.equal_fold(filepath.ext(dest), f.file) else strings.concatenate({dest, f.file})
+	ex.name_end = f.play
 	for t in app.p.titles do if t.path == ex.dest {
 		ex.problem = "Choose a new file name. The original video is never overwritten."
 		return
@@ -221,20 +313,19 @@ begin :: proc(dest: string) { // the lock is held
 	_ = os.remove(ex.stop)
 	ex.done, ex.problem, ex.stopping, ex.at, ex.doing = false, "", false, 0, "Starting"
 	_ = os.make_directory_all(in_data("engine"))
-	if project_save(&app.p, project) && engine(.Export, {"dvd" if ex.dvd else "mkv", project, ex.dest, ex.stop, "ntsc" if ex.ntsc else "pal", disc_name()}) {
+	args := make([dynamic]string, context.temp_allocator)
+	append(&args, "make", f.start, project, ex.dest, ex.stop)
+	choice_args(f, &args)
+	if project_save(&app.p, project) && engine(.Export, args[:]) {
 		ex.busy = .Export
 	} else do ex.problem = "The export could not be started. Is the disk full?"
 }
-
-@(private = "file")
-disc_name :: proc() -> string {return "tv" if ex.tv else "dvd9" if ex.large else "dvd5"}
 
 // For scripts: export without a file window.
 export_to :: proc(path: string, dvd: bool) {
 	sync.lock(&ex.lock)
 	defer sync.unlock(&ex.lock)
-	ex.dvd = dvd
-	ex.tv = ex.tv && dvd
+	ex.format = "format-dvd" if dvd else "format-mkv"
 	begin(path)
 }
 export_busy :: proc() -> bool {
@@ -250,10 +341,13 @@ export_result :: proc() -> string {
 
 @(private = "file")
 ask_where :: proc() {
-	@(static) mkv := [1]sdl.DialogFileFilter{{"MKV video", "mkv"}}
-	@(static) iso := [1]sdl.DialogFileFilter{{"DVD image", "iso"}}
+	f := format()
+	@(static) kind: [1]sdl.DialogFileFilter // the window outlives this function
+	kind[0] = {strings.clone_to_cstring(f.file_kind), strings.clone_to_cstring(strings.trim_prefix(f.file, "."))}
 	first := app.p.titles[0]
-	name := fmt.tprintf("%s%s", first.name, " (TV).iso" if ex.tv else ".iso" if ex.dvd else " (menu).mkv")
+	end := f.suffix
+	for c in f.choices do if o := chosen(c); o.suffix != "" do end = o.suffix
+	name := strings.concatenate({first.name, end, f.file}, context.temp_allocator)
 	path, _ := filepath.join({filepath.dir(first.path), name}, context.temp_allocator)
 	sdl.ShowSaveFileDialog(proc "c" (_: rawptr, list: [^]cstring, _: i32) {
 			if list == nil || list[0] == nil do return
@@ -262,13 +356,13 @@ ask_where :: proc() {
 			ex.answer = strings.clone(string(list[0]))
 			sync.unlock(&ex.lock)
 			wake()
-		}, nil, app.win, &iso[0] if ex.dvd else &mkv[0], 1, strings.clone_to_cstring(path))
+		}, nil, app.win, &kind[0], 1, strings.clone_to_cstring(path))
 }
 
 @(private = "file")
 keep_choice :: proc() {
-	s := fmt.tprintf("%s %s %s %s", "tv" if ex.tv else "file", "dvd" if ex.dvd else "mkv", "ntsc" if ex.ntsc else "pal", "large" if ex.large else "normal")
-	_ = os.write_entire_file(in_data("export.txt"), s)
+	Kept :: struct {format: string, choices: map[string]string}
+	if data, err := json.marshal(Kept{ex.format, ex.chosen}, allocator = context.temp_allocator); err == nil do _ = os.write_entire_file(in_data("export.json"), data)
 	ex.asked = ""
 	ui.again = true
 }
@@ -309,7 +403,7 @@ export_page :: proc(area: Rect) {
 	if ex.done {
 		y += paragraph(fmt.tprintf("✓  %s is ready.", filepath.base(ex.dest)), {x, y}, w, 18, FG) + 6
 		y += paragraph(ex.dest, {x, y}, w, 13, SOFT) + 16
-		menu := strings.equal_fold(filepath.ext(ex.dest), ".mkv")
+		menu := ex.name_end == "menu"
 		if menu {
 			if button("x.menu", "▶ Play with menu", {x, y, 170, 38}, true, tip = "In your web browser, with a hand pointer and arrow keys") do play_menu(ex.dest)
 			x += 180
@@ -333,16 +427,17 @@ export_page :: proc(area: Rect) {
 		for s in bad do y += paragraph(strings.concatenate({"•  ", s}, context.temp_allocator), {x, y}, w, 14, SOFT) + 8
 		return
 	}
-	Kind :: struct {name, about: string, dvd, tv: bool}
-	kinds := [3]Kind {
-		{"MKV menu", "A menu file and your films, side by side. Full quality.", false, false},
-		{"TV file", "A DVD image for VLC on a TV. The remote works the menus.", true, true},
-		{"DVD disc", "An ISO to burn, with menus for any DVD player.", true, false},
+	all := formats()
+	if len(all) == 0 {
+		paragraph("No format is installed. Open Components and check for updates.", {x, y}, w, 15, BAD)
+		return
 	}
-	wide := (w - 28) / 3
-	for k, i in kinds {
-		r := Rect{x + f32(i) * (wide + 14), y, wide, 112}
-		on := ex.dvd == k.dvd && ex.tv == k.tv
+	f := format()
+	per_row := min(len(all), 3)
+	wide := (w - f32(per_row - 1) * 14) / f32(per_row)
+	for &k, i in all {
+		r := Rect{x + f32(i % per_row) * (wide + 14), y + f32(i / per_row) * 110, wide, 96}
+		on := f.id == k.id
 		hot := over(r)
 		box(r, HOVER if hot else CARD, 10)
 		frame(r, ACCENT if on else LINE, 2.5 if on else 1, 10)
@@ -351,36 +446,56 @@ export_page :: proc(area: Rect) {
 		if hot {
 			ui.cursor = .POINTER
 			if ui.pressed && !on {
-				ex.dvd, ex.tv = k.dvd, k.tv
+				ex.format = strings.clone(k.id)
 				keep_choice()
 			}
 		}
 	}
-	y += 134
-	ready := true
-	if ex.dvd {
-		text("TV system", {x, y + 17}, 14, SOFT)
-		if button("x.pal", "PAL", {x + 110, y, 110, 34}, !ex.ntsc, tip = "Europe, Africa, Australia, most of Asia") && ex.ntsc {ex.ntsc = false;keep_choice()}
-		if button("x.ntsc", "NTSC", {x + 226, y, 110, 34}, ex.ntsc, tip = "North America, Japan") && !ex.ntsc {ex.ntsc = true;keep_choice()}
-		y += 44
-		if !ex.tv {
-			text("Disc", {x, y + 17}, 14, SOFT)
-			if button("x.d5", "4.7 GB", {x + 110, y, 110, 34}, !ex.large, tip = "The normal disc") && ex.large {ex.large = false;keep_choice()}
-			if button("x.d9", "8.5 GB", {x + 226, y, 110, 34}, ex.large, tip = "The dual layer disc") && !ex.large {ex.large = true;keep_choice()}
-			y += 44
+	y += f32((len(all) + per_row - 1) / per_row) * 110 + 8
+	bad := components_missing(f.needs, f.encoders)
+	if bad != "" {
+		y += paragraph(bad, {x, y}, w, 15, BAD) + 12
+		if button("x.parts", "Open Components", {x, y, 170, 36}, true) {
+			ex.open = false
+			app.page = .Components
 		}
-		y += 8
+		return
+	}
+	for c in f.choices {
+		text(c.name, {x, y + 17}, 14, SOFT)
+		bx := x + 110
+		now := chosen(c).id
+		for o in c.options {
+			bw := max(110, text_width(o.name, 14) + 32)
+			if button(fmt.tprintf("x.%s.%s", c.id, o.id), o.name, {bx, y, bw, 34}, now == o.id, tip = o.tip) && now != o.id {
+				choose(c.id, o.id)
+				keep_choice()
+			}
+			bx += bw + 6
+		}
+		y += 44
+	}
+	if len(f.choices) > 0 do y += 8
+	ready := true
+	if much := too_much(f); much != "" {
+		y += paragraph(much, {x, y}, w, 14, BAD) + 16
+		ready = false
+	} else if f.plan {
 		if ex.asked == "" { // work out the quality in the background
 			ex.asked = "yes"
 			ex.turn += 1
 			ex.plan, ex.plan_ok, ex.busy = "", false, .Plan
 			project := strings.clone(in_data("engine/plan.json"), context.temp_allocator)
 			_ = os.make_directory_all(in_data("engine"))
-			if !project_save(&app.p, project) || !engine(.Plan, {"plan", project, "ntsc" if ex.ntsc else "pal", disc_name()}) do ex.plan, ex.busy = "The quality could not be worked out.", .None
+			args := make([dynamic]string, context.temp_allocator)
+			append(&args, "plan", f.start, project)
+			choice_args(f, &args)
+			if !project_save(&app.p, project) || !engine(.Plan, args[:]) do ex.plan, ex.busy = "The quality could not be worked out.", .None
 		}
 		y += paragraph(ex.plan if ex.busy != .Plan else "Working out the quality…", {x, y}, w, 14, SOFT if ex.plan_ok || ex.busy == .Plan else BAD) + 16
 		ready = ex.plan_ok && ex.busy == .None
-	} else do y += paragraph("You get a folder with the menu and each film as an MKV of its own, copied without any loss. Keep them together: the menu finds its films there. Open the menu with Play with menu or in VLC on a computer. The films also play by themselves in any player. For VLC on a TV, use a TV file.", {x, y}, w, 14, SOFT) + 16
+	}
+	if f.note != "" do y += paragraph(f.note, {x, y}, w, 14, SOFT) + 16
 	y += paragraph("The first menu page gets a small “Made with free open source app” line in a free corner. Your films stay as they are.", {x, y}, w, 13, SOFT) + 16
 	if button("x.go", "Choose where to save…", {x, y, 220, 42}, true, ready) do ask_where()
 }
@@ -401,10 +516,7 @@ open_path :: proc(path: string) {
 
 @(private = "file")
 play_file :: proc(path: string) { // VLC if it can be found, else the usual program for this file
-	files := [4]string{"export", "export-mkv", "export-dvd", "player"}
-	cmd := make([dynamic]string, context.temp_allocator)
-	append(&cmd, python(), "-I", "-B", in_data("engine/export.zip"), host.app_dir)
-	for f in files[1:] do append(&cmd, in_data(fmt.tprintf("engine/%s.zip", f)))
+	cmd, _ := engine_command()
 	append(&cmd, "play", path)
 	_, out, _, err := os.process_exec({command = cmd[:]}, context.temp_allocator)
 	if err != nil || !strings.contains(string(out), `"ok": true`) do open_path(path)

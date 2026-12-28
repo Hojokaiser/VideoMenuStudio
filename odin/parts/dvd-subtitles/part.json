@@ -1,0 +1,8 @@
+{
+ "name": "DVD subtitles",
+ "version": "1.0",
+ "about": "Picture subtitles in the closest DVD colours",
+ "notes": "Now a component of its own",
+ "kind": "maker",
+ "of": "format-dvd"
+}

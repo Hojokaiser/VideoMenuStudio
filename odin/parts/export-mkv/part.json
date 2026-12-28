@@ -1,6 +1,8 @@
 {
- "name": "MKV export",
- "version": "1.2",
- "about": "Writes an MKV with a working menu",
- "notes": "VLC: Left, Right and the menu key work. The menu is also stored as a web page"
+ "name": "MKV maker",
+ "version": "1.3",
+ "about": "Writes the menu and the films as MKV files",
+ "notes": "Shows up under MKV, the format that uses it",
+ "kind": "maker",
+ "of": "format-mkv"
 }

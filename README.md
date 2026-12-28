@@ -41,7 +41,7 @@ Click a video card, then:
 
 To change a menu later, open its saved project. The Python version can also open an exported menu MKV.
 
-**For a TV, choose "TV file".** VLC for Android TV plays an MKV with menus as one long video, because it does not pass the remote's keys to MKV menus. The TV file is a DVD image without a disc size limit, and VLC does use its menus. Play it from a USB drive or the TV's own storage: over the network VLC shows no DVD menus. The picture has DVD resolution.
+**For a TV, choose DVD, then "TV file".** VLC for Android TV plays an MKV with menus as one long video, because it does not pass the remote's keys to MKV menus. The TV file is a DVD image without a disc size limit, and VLC does use its menus. Play it from a USB drive or the TV's own storage: over the network VLC shows no DVD menus. The picture has DVD resolution.
 
 ## Play with menu
 
@@ -145,9 +145,25 @@ The code is in `parts/open-dvd/`: `dvdvm.py` reads the tables and follows the di
 
 ### Export
 
-`parts/export/` is the page; the work is done by the export code of the Python edition in a second program. `tools/engine.py` packs that
-code into the parts `export` (shared), `export-mkv` and `export-dvd`, so a fix in `../parts/export-dvd/dvd.py` only needs a new
+**Core and formats.** Core is the app itself, FFmpeg and `menu-video`, which draws the menu pages. Every format is a part with a
+`format.json` and has its own components:
+
+| Format | Its components |
+|---|---|
+| `format-mkv` | `export-mkv` |
+| `format-dvd` (discs, and the file for VLC on a TV) | `export-dvd` (menus), `dvd-subtitles`, `iso` |
+
+The Export page knows no format: it shows the name, texts, choices and rules from `format.json` and says when a component, FFmpeg or
+one of its encoders is missing. A new format is a new `format.json` and the components that don't exist yet; the app stays as it is.
+A component that a second format needs too moves into Core (`"kind": "shared"` in its `part.json`, without `"of"`).
+`"start"` in `format.json` names the Python module that does the work: its `make(project, file, choices, progress)` returns
+`(text, notes)`, and its `plan(project, choices)` returns `(ok, text)`; see `odin/engine/make_dvd.py`.
+`tools/engine.py` packs the code of the Python edition into these parts, so a fix in `../parts/export-dvd/dvd.py` only needs a new
 version of `odin/parts/export-dvd/part.json`.
+
+**FFmpeg** is updated by itself in the Windows installer, the portable app and the AppImage. `odin/tools/ffmpeg.sh dist/odin/parts linux windows`
+makes its two files before `odin/package.sh parts`, which adds them to `index.json`. The original stays, so users can go back.
+In the Flatpak it comes from the GNOME runtime, and in the Store edition with the whole app.
 
 ### Parts
 

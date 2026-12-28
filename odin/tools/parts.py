@@ -14,7 +14,7 @@ memory, known = root / "functions.json", root / "released.json"
 agreed = json.loads(memory.read_text())
 parts = {p.parent.name: json.loads(p.read_text()) for p in sorted((root / "parts").glob("*/part.json"))}
 FIRST = ["window_start", "window_step", "window_end"]        # the starter knows these by number
-STATE = {"Gr": "gr", "Ui": "ui", "Flow": "flow", "Design": "design", "Test": "test", "Inbox": "inbox", "App": "app", "Script": "script"}
+STATE = {"Gr": "gr", "Ui": "ui", "Flow": "flow", "Design": "design", "Test": "test", "Inbox": "inbox", "App": "app", "Script": "script", "Registry": "registry"}
 LIBS = {"runtime": '"base:runtime"', "sdl": 'sdl "vendor:sdl3"', "json": '"core:encoding/json"'}
 
 
@@ -89,6 +89,24 @@ for p, (s, fns) in source.items():
     needs[p] = sorted(number[f] for f in shared if owner[f] != p and f not in fns and re.search(rf"(?<![\w.]){f}\(", s))
 
 
+def extras(part):                             # what a format or maker consists of, besides code
+    d = root / "parts" / part
+    return [f for f in (d / "format.json",) if f.exists()]
+
+
+def register(part, i):                        # formats and makers put themselves into the shared list
+    kind = i.get("kind")
+    if not kind:
+        return ""
+    json_, engine = ('#load("format.json", string)', "nil") if kind == "format" else ('""', '#load("engine/engine.zip")')
+    return f"""	context = runtime.default_context()
+	me := Component{{info.id, info.version, "{kind}", {json_}, {engine}}}
+	known := false
+	for &c in registry.list do if c.id == me.id do c, known = me, true
+	if !known do append(&registry.list, me)
+"""
+
+
 def sealed(part):                             # who made the program: built into one part, see credit/HOW.md
     return [f for f in (root.parent / "credit/credit.txt", root.parent / "credit/credit.key") if part == "thanks" and f.exists()]
 
@@ -117,6 +135,8 @@ def prepare(out):
         for f in (root / "parts" / p).iterdir():
             if f.is_dir():                    # files that are built into the part
                 shutil.copytree(f, d / f.name)
+        for f in extras(p):
+            shutil.copy(f, d)
         for f in sealed(p):
             (d / "credit").mkdir(exist_ok=True)
             shutil.copy(f, d / "credit")
@@ -129,7 +149,7 @@ def prepare(out):
             kind = f"proc({', '.join(bare(a) for a in split(args))})" + (f" {ret}" if ret else "")
             calls.append(f"{f} :: proc({args}){' ' + ret if ret else ''} {{{'return ' if ret else ''}({kind})(host.fns[{n}])({', '.join(names)})}}")
         body = "\n".join(calls)
-        use = "".join(f"import {v}\n" for k, v in LIBS.items() if re.search(rf"(?<!\w){k}\.", body))
+        use = "".join(f"import {v}\n" for k, v in LIBS.items() if re.search(rf"(?<!\w){k}\.", body + register(p, i)))
         (d / "generated.odin").write_text(f"""package vms
 // Written by tools/parts.py
 {use}
@@ -146,7 +166,7 @@ vms_part :: proc "c" () -> ^Part_Info {{return &info}}
 start :: proc "c" (h: ^Host) {{
 	host = h
 """ + "".join(f"\t#assert(size_of({t}) <= BLOCK_SIZE)\n\t{v} = (^{t})(h.blocks[{k}])\n" for k, (t, v) in enumerate(STATE.items()))
-            + "".join(f"\th.fns[{number[f]}] = rawptr({f})\n" for f in mine) + "}\n\n" + body + "\n")
+            + "".join(f"\th.fns[{number[f]}] = rawptr({f})\n" for f in mine) + register(p, i) + "}\n\n" + body + "\n")
     s = out / "starter"
     shutil.rmtree(s, ignore_errors=True)
     s.mkdir()
@@ -159,7 +179,7 @@ def pack(libs, out):
     before = json.loads(known.read_text()) if known.exists() else {}
     index, bad = [], []
     for p, i in parts.items():
-        files = sorted((root / "parts" / p).glob("*.odin")) + sorted(f for f in (root / "parts" / p).glob("*/*") if f.is_file()) + sealed(p)
+        files = sorted((root / "parts" / p).glob("*.odin")) + sorted(f for f in (root / "parts" / p).glob("*/*") if f.is_file()) + extras(p) + sealed(p)
         content = hashlib.sha256(b"".join(f.name.encode() + b"\0" + f.read_bytes() for f in files)).hexdigest()
         was = before.get(p, {})
         if was.get("version") == i["version"] and was["content"] != content:
@@ -177,12 +197,17 @@ def pack(libs, out):
                 continue
             lib = f.read_bytes()
             head = {"id": p, "name": i["name"], "version": i["version"], "platform": platform, "contract": agreed["contract"],
-                    "size": len(lib), "sha256": hashlib.sha256(lib).hexdigest()}
+                    "kind": i.get("kind", "core"), "of": i.get("of", ""), "about": i["about"], "size": len(lib), "sha256": hashlib.sha256(lib).hexdigest()}
             data = json.dumps(head).encode() + b"\n" + zlib.compress(lib, 9)
             name = f"{p}-{i['version']}-{platform}.vmspart"
             (out / name).write_bytes(data)
             index.append({**head, "file": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "notes": i["notes"]})
-    (out / "index.json").write_text(json.dumps({"parts": index}, indent=1, ensure_ascii=False))
+    tools = []                                # FFmpeg, made by tools/ffmpeg.sh
+    for f in sorted(out.glob("ffmpeg-*.zip")):
+        version, platform = re.fullmatch(r"ffmpeg-([\d.]+)-(.+)\.zip", f.name).groups()
+        tools.append({"id": "ffmpeg", "name": "FFmpeg", "version": version, "platform": platform, "file": f.name,
+                      "size": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
+    (out / "index.json").write_text(json.dumps({"parts": index, "tools": tools}, indent=1, ensure_ascii=False))
     if "--release" in sys.argv:
         if wrong:
             sys.exit("Not released:\n  " + "\n  ".join(wrong))

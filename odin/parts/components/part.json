@@ -1,6 +1,6 @@
 {
  "name": "Components",
- "version": "1.0",
+ "version": "1.1",
  "about": "This page: updates for each part",
- "notes": ""
+ "notes": "Core with FFmpeg, and each format with its components. Get them one by one"
 }

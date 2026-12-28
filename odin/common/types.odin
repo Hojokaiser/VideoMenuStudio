@@ -1,7 +1,7 @@
 package vms
 
 // What all parts share. Parts of different ages use this together: add new fields only at the END of
-// Gr, Ui, Flow, Design, Test, Inbox, App and Script. Any other change needs a new "contract" in functions.json.
+// Gr, Ui, Flow, Design, Test, Inbox, App, Script and Registry. Any other change needs a new "contract" in functions.json.
 
 import "core:strings"
 import "core:encoding/json"
@@ -229,3 +229,14 @@ Script :: struct {
 	shot: string,
 }
 script: ^Script
+
+// ---------------------------------------------------------------- formats and makers
+// A format is described by its format.json; a maker brings Python code that writes something. Each puts itself in this list.
+Component :: struct {id, version, kind, json: string, engine: []u8}
+
+Registry :: struct {
+	list:                        [dynamic]Component,
+	path:                        string, // PATH as the program was started with
+	ffmpeg, ffmpeg_from, encoders: string, // "" until it was looked up; version "none" when there is no FFmpeg
+}
+registry: ^Registry

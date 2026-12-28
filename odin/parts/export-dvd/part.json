@@ -1,6 +1,8 @@
 {
- "name": "DVD export",
- "version": "1.2",
- "about": "Writes a DVD disc image",
- "notes": "DVD images without a disc size limit, for the TV"
+ "name": "DVD menus",
+ "version": "1.3",
+ "about": "Menus, buttons and navigation of a DVD",
+ "notes": "Now without subtitles and disc image, which are components of their own",
+ "kind": "maker",
+ "of": "format-dvd"
 }

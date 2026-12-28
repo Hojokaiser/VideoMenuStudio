@@ -1,0 +1,74 @@
+{
+ "order": 2,
+ "name": "DVD",
+ "about": "A disc for any DVD player, or a file for VLC on a TV.",
+ "components": [
+  "export-dvd",
+  "dvd-subtitles",
+  "iso"
+ ],
+ "file": ".iso",
+ "file_kind": "DVD image",
+ "suffix": "",
+ "play": "vlc",
+ "start": "make_dvd",
+ "needs": {
+  "menu-video": "1.0",
+  "export-dvd": "1.3",
+  "dvd-subtitles": "1.0",
+  "iso": "1.0",
+  "ffmpeg": "4.4"
+ },
+ "encoders": [
+  "mpeg2video",
+  "ac3"
+ ],
+ "rules": [
+  {
+   "count": "films",
+   "most": 99,
+   "say": "A DVD can hold at most 99 videos."
+  }
+ ],
+ "choices": [
+  {
+   "id": "disc",
+   "name": "For",
+   "options": [
+    {
+     "id": "dvd5",
+     "name": "4.7 GB disc",
+     "tip": "The normal disc, for any DVD player"
+    },
+    {
+     "id": "dvd9",
+     "name": "8.5 GB disc",
+     "tip": "The dual layer disc"
+    },
+    {
+     "id": "tv",
+     "name": "TV file",
+     "tip": "For VLC on a TV: the remote works the menus. No disc limits the size",
+     "suffix": " (TV)"
+    }
+   ]
+  },
+  {
+   "id": "system",
+   "name": "TV system",
+   "options": [
+    {
+     "id": "pal",
+     "name": "PAL",
+     "tip": "Europe, Africa, Australia, most of Asia"
+    },
+    {
+     "id": "ntsc",
+     "name": "NTSC",
+     "tip": "North America, Japan"
+    }
+   ]
+  }
+ ],
+ "plan": true
+}
