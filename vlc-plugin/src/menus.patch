@@ -1,0 +1,1039 @@
+--- a/demux/mkv/chapters.hpp
++++ b/demux/mkv/chapters.hpp
+@@ -73,6 +73,7 @@
+     bool                        b_display_seekpoint = true;
+     bool                        b_user_display = true;
+     std::string                 str_name;
++    std::vector<uint64_t>       track_uids;         /* ChapterTrack: the tracks this chapter uses */
+     chapter_item_c              *p_parent = nullptr;
+     bool                        b_is_leaving = false;
+ 
+--- a/demux/mkv/demux.cpp
++++ b/demux/mkv/demux.cpp
+@@ -33,22 +33,40 @@
+ event_thread_t::event_thread_t(demux_t *p_demux) : p_demux(p_demux)
+ {
+     vlc_mutex_init( &lock );
+-    vlc_cond_init( &wait );
+-    is_running = false;
++    memset( &pci_packet, 0, sizeof( pci_packet ) );
++    var_AddCallback( p_demux->obj.libvlc, "key-action", EventKey, this );
+ }
+ event_thread_t::~event_thread_t()
+ {
++    var_DelCallback( p_demux->obj.libvlc, "key-action", EventKey, this );
+     ResetPci();
+-    vlc_cond_destroy( &wait );
+     vlc_mutex_destroy( &lock );
+ }
+ 
+ void event_thread_t::SetPci(const uint8_t *data, size_t size)
+ {
+-    if (size < PCI_RAW_SIZE)
++    /* The codec draft puts "butonDVD", the picture size and 4 reserved bytes before the packet. Files made
++     * for VLC and by MKVToolNix start with the packet. Both have its stream number, one byte, in front. */
++    if (size > 16 && !memcmp(data, "butonDVD", 8))
++    {
++        data += 16;
++        size -= 16;
++    }
++    if (size < 980)
+         return;
++    data++;
++    size--;
++    uint8_t full[PCI_RAW_SIZE] = { 0 };
++    if (size < PCI_RAW_SIZE)
++    {
++        memcpy(full, data, size);
++        data = full;
++        size = PCI_RAW_SIZE;
++    }
+ 
+-    vlc_mutex_locker l(&lock);
++    i_pci_pts = p_demux->p_sys->i_pts;
++    i_wait_until = 0;
++    b_menu_first |= i_pci_pts < VLC_TICK_0 + 5 * CLOCK_FREQ;
+ 
+     bs_t bs;
+     bs_init(&bs, data, size);
+@@ -154,366 +172,321 @@
+             btn.cmd.bytes[i] = bs_read(&bs, 8);
+     }
+ 
+-    if( !is_running )
+-    {
+-        b_abort = false;
+-        is_running = !vlc_clone( &thread, EventThread, this, VLC_THREAD_PRIORITY_LOW );
+-    }
++    if( pci_packet.hli.hl_gi.btn_ns > ARRAY_SIZE(pci_packet.hli.btnit) )
++        pci_packet.hli.hl_gi.btn_ns = ARRAY_SIZE(pci_packet.hli.btnit);
+ }
++
++/* Menu events.
++ *
++ * VLC's own reader handles menus in a thread of its own that jumps while the playback thread reads,
++ * and that waits for itself when a button leads to another segment. Here every jump happens in the
++ * playback thread: keys arrive through DEMUX_NAV_*, the mouse only leaves a note for Pump(). */
++#define MENU_WAIT  (CLOCK_FREQ * 3 / 2) /* how long to wait for the buttons after a jump */
++#define PCI_LIFE   (CLOCK_FREQ * 3)     /* button packets come at least this often */
++#define VOUT_CHECK (CLOCK_FREQ / 5)
++
+ void event_thread_t::ResetPci()
+ {
+-    if( !is_running )
+-        return;
++    Forget();
++    Detach();
++}
+ 
+-    vlc_mutex_lock( &lock );
+-    b_abort = true;
+-    vlc_cond_signal( &wait );
+-    vlc_mutex_unlock( &lock );
++void event_thread_t::Forget()
++{
++    pci_packet.hli.hl_gi.btn_ns = 0;
++}
+ 
+-    vlc_join( thread, NULL );
+-    is_running = false;
++void event_thread_t::Expire( vlc_tick_t i_pts )
++{
++    if( HasMenu() && ( i_pts > i_pci_pts + PCI_LIFE || i_pts < i_pci_pts - PCI_LIFE ) )
++        Forget();
+ }
+-int event_thread_t::EventMouse( vlc_object_t *p_this, char const *psz_var,
+-                                vlc_value_t, vlc_value_t, void *p_data )
++
++int event_thread_t::EventKey( vlc_object_t *, char const *, vlc_value_t, vlc_value_t newval, void *p_data )
+ {
+-    event_thread_t *p_ev = (event_thread_t *) p_data;
+-    vlc_mutex_lock( &p_ev->lock );
+-    if( psz_var[6] == 'c' )
++    if( newval.i_int == ACTIONID_DISC_MENU )
+     {
+-        p_ev->b_clicked = true;
+-        msg_Dbg( p_this, "Event Mouse: clicked");
++        event_thread_t *p_ev = static_cast<event_thread_t *>( p_data );
++        vlc_mutex_locker l( &p_ev->lock );
++        p_ev->i_menu_key = mdate();
+     }
+-    else if( psz_var[6] == 'm' )
+-        p_ev->b_moved = true;
+-    vlc_cond_signal( &p_ev->wait );
+-    vlc_mutex_unlock( &p_ev->lock );
+-
+     return VLC_SUCCESS;
+ }
+ 
+-int event_thread_t::EventKey( vlc_object_t *p_this, char const *,
+-                              vlc_value_t, vlc_value_t newval, void *p_data )
++/* VLC's menu key only means "go to the third chapter" */
++bool event_thread_t::MenuKey()
+ {
+-    event_thread_t *p_ev = (event_thread_t *) p_data;
+-    vlc_mutex_lock( &p_ev->lock );
+-    p_ev->i_key_action = newval.i_int;
+-    vlc_cond_signal( &p_ev->wait );
+-    vlc_mutex_unlock( &p_ev->lock );
+-    msg_Dbg( p_this, "Event Key");
+-
+-    return VLC_SUCCESS;
++    vlc_mutex_locker l( &lock );
++    const bool b = b_menu_first && i_menu_key != 0 && mdate() - i_menu_key < CLOCK_FREQ;
++    i_menu_key = 0;
++    return b;
+ }
+ 
+-int event_thread_t::EventInput( vlc_object_t *p_this, char const *,
++int event_thread_t::EventMouse( vlc_object_t *, char const *psz_var,
+                                 vlc_value_t, vlc_value_t newval, void *p_data )
+ {
+-    VLC_UNUSED( p_this );
+-    event_thread_t *p_ev = (event_thread_t *) p_data;
+-    vlc_mutex_lock( &p_ev->lock );
+-    if( newval.i_int == INPUT_EVENT_VOUT )
+-    {
+-        p_ev->b_vout |= true;
+-        vlc_cond_signal( &p_ev->wait );
+-    }
+-    vlc_mutex_unlock( &p_ev->lock );
+-
++    event_thread_t *p_ev = static_cast<event_thread_t *>( p_data );
++    vlc_mutex_locker l( &p_ev->lock );
++    p_ev->i_x = newval.coords.x;
++    p_ev->i_y = newval.coords.y;
++    if( psz_var[6] == 'c' )
++        p_ev->b_clicked = true;
++    else
++        p_ev->b_moved = true;
+     return VLC_SUCCESS;
+ }
+ 
+-void event_thread_t::EventThread()
++void event_thread_t::Detach()
+ {
+-    demux_sys_t    *p_sys = p_demux->p_sys;
+-    vlc_object_t   *p_vout = NULL;
+-    int canc = vlc_savecancel ();
+-
+-    b_moved      = false;
+-    b_clicked    = false;
+-    i_key_action = 0;
+-    b_vout       = true;
++    if( p_vout == NULL )
++        return;
++    var_DelCallback( p_vout, "mouse-moved", EventMouse, this );
++    var_DelCallback( p_vout, "mouse-clicked", EventMouse, this );
++    vlc_object_release( p_vout );
++    p_vout = NULL;
++}
+ 
+-    /* catch all key event */
+-    var_AddCallback( p_demux->obj.libvlc, "key-action", EventKey, this );
+-    /* catch input event */
+-    var_AddCallback( p_demux->p_input, "intf-event", EventInput, this );
++/* the video window can be replaced at any time, for example by a film of another size */
++void event_thread_t::Attach()
++{
++    if( p_demux->p_input == NULL || mdate() < i_next_check )
++        return;
++    i_next_check = mdate() + VOUT_CHECK;
+ 
+-    /* main loop */
+-    for( ;; )
++    vlc_object_t *p_new = reinterpret_cast<vlc_object_t *>( input_GetVout( p_demux->p_input ) );
++    if( p_new == p_vout )
+     {
+-        vlc_mutex_lock( &lock );
+-        while( !b_abort && !i_key_action && !b_moved && !b_clicked && !b_vout)
+-            vlc_cond_wait( &wait, &lock );
++        if( p_new )
++            vlc_object_release( p_new );
++        return;
++    }
++    Detach();
++    p_vout = p_new;
++    if( p_vout )
++    {
++        var_AddCallback( p_vout, "mouse-moved", EventMouse, this );
++        var_AddCallback( p_vout, "mouse-clicked", EventMouse, this );
++    }
++}
+ 
+-        if( b_abort )
+-        {
+-            vlc_mutex_unlock( &lock );
+-            break;
+-        }
++/* Files where every button state is a page of its own have each button twice: the first half are the
++ * areas on the picture, the second half are off-screen twins that show the page with it highlighted. */
++unsigned event_thread_t::Twins() const
++{
++    const unsigned n = pci_packet.hli.hl_gi.btn_ns;
++    if( n < 2 || ( n & 1 ) )
++        return 0;
++    const btni_t & b = pci_packet.hli.btnit[n / 2];
++    return b.x_start == b.x_end && b.y_start == b.y_end ? n / 2 : 0;
++}
+ 
+-        /* KEY part */
+-        if( i_key_action )
++unsigned event_thread_t::ButtonAt( int x, int y ) const
++{
++    unsigned best = 0;
++    int64_t  dist = INT64_MAX;
++    const unsigned n = Twins() ? Twins() : pci_packet.hli.hl_gi.btn_ns;
++    for( unsigned i = 1; i <= n; i++ )
++    {
++        const btni_t & b = pci_packet.hli.btnit[i - 1];
++        if( x < (int)b.x_start || x > (int)b.x_end || y < (int)b.y_start || y > (int)b.y_end )
++            continue;
++        const int64_t dx = ( (int)b.x_start + (int)b.x_end ) / 2 - x;
++        const int64_t dy = ( (int)b.y_start + (int)b.y_end ) / 2 - y;
++        if( dx * dx + dy * dy < dist )
+         {
+-            msg_Dbg( p_demux, "Handle Key Event");
+-
+-            pci_t *pci = &pci_packet;
+-
+-            uint16 i_curr_button = p_sys->dvd_interpretor.GetSPRM( 0x88 );
++            dist = dx * dx + dy * dy;
++            best = i;
++        }
++    }
++    return best;
++}
+ 
+-            switch( i_key_action )
+-            {
+-            case ACTIONID_NAV_LEFT:
+-                if ( i_curr_button != 0 && i_curr_button <= pci->hli.hl_gi.btn_ns && i_curr_button <= ARRAY_SIZE(pci->hli.btnit) )
+-                {
+-                    btni_t *p_button_ptr = &(pci->hli.btnit[i_curr_button-1]);
+-                    if ( p_button_ptr->left != 0 && p_button_ptr->left <= pci->hli.hl_gi.btn_ns && p_button_ptr->left <= ARRAY_SIZE(pci->hli.btnit) )
+-                    {
+-                        i_curr_button = p_button_ptr->left;
+-                        p_sys->dvd_interpretor.SetSPRM( 0x88, i_curr_button );
+-                        btni_t button_ptr = pci->hli.btnit[i_curr_button-1];
+-                        if ( button_ptr.auto_action_mode )
+-                        {
+-                            vlc_mutex_unlock( &lock );
+-                            vlc_mutex_lock( &p_sys->lock_demuxer );
+-
+-                            // process the button action
+-                            p_sys->dvd_interpretor.Interpret( button_ptr.cmd.bytes, 8 );
+-
+-                            vlc_mutex_unlock( &p_sys->lock_demuxer );
+-                            vlc_mutex_lock( &lock );
+-                        }
+-                    }
+-                }
+-                break;
+-            case ACTIONID_NAV_RIGHT:
+-                if ( i_curr_button != 0 && i_curr_button <= pci->hli.hl_gi.btn_ns && i_curr_button <= ARRAY_SIZE(pci->hli.btnit) )
+-                {
+-                    btni_t *p_button_ptr = &(pci->hli.btnit[i_curr_button-1]);
+-                    if ( p_button_ptr->right != 0 && p_button_ptr->right <= pci->hli.hl_gi.btn_ns && p_button_ptr->right <= ARRAY_SIZE(pci->hli.btnit) )
+-                    {
+-                        i_curr_button = p_button_ptr->right;
+-                        p_sys->dvd_interpretor.SetSPRM( 0x88, i_curr_button );
+-                        btni_t button_ptr = pci->hli.btnit[i_curr_button-1];
+-                        if ( button_ptr.auto_action_mode )
+-                        {
+-                            vlc_mutex_unlock( &lock );
+-                            vlc_mutex_lock( &p_sys->lock_demuxer );
+-
+-                            // process the button action
+-                            p_sys->dvd_interpretor.Interpret( button_ptr.cmd.bytes, 8 );
+-
+-                            vlc_mutex_unlock( &p_sys->lock_demuxer );
+-                            vlc_mutex_lock( &lock );
+-                        }
+-                    }
+-                }
+-                break;
+-            case ACTIONID_NAV_UP:
+-                if ( i_curr_button != 0 && i_curr_button <= pci->hli.hl_gi.btn_ns && i_curr_button <= ARRAY_SIZE(pci->hli.btnit) )
+-                {
+-                    btni_t *p_button_ptr = &(pci->hli.btnit[i_curr_button-1]);
+-                    if ( p_button_ptr->up != 0 && p_button_ptr->up <= pci->hli.hl_gi.btn_ns && p_button_ptr->up <= ARRAY_SIZE(pci->hli.btnit) )
+-                    {
+-                        i_curr_button = p_button_ptr->up;
+-                        p_sys->dvd_interpretor.SetSPRM( 0x88, i_curr_button );
+-                        btni_t button_ptr = pci->hli.btnit[i_curr_button-1];
+-                        if ( button_ptr.auto_action_mode )
+-                        {
+-                            vlc_mutex_unlock( &lock );
+-                            vlc_mutex_lock( &p_sys->lock_demuxer );
+-
+-                            // process the button action
+-                            p_sys->dvd_interpretor.Interpret( button_ptr.cmd.bytes, 8 );
+-
+-                            vlc_mutex_unlock( &p_sys->lock_demuxer );
+-                            vlc_mutex_lock( &lock );
+-                        }
+-                    }
+-                }
+-                break;
+-            case ACTIONID_NAV_DOWN:
+-                if ( i_curr_button != 0 && i_curr_button <= pci->hli.hl_gi.btn_ns && i_curr_button <= ARRAY_SIZE(pci->hli.btnit) )
+-                {
+-                    btni_t *p_button_ptr = &(pci->hli.btnit[i_curr_button-1]);
+-                    if ( p_button_ptr->down != 0 && p_button_ptr->down <= pci->hli.hl_gi.btn_ns && p_button_ptr->down <= ARRAY_SIZE(pci->hli.btnit) )
+-                    {
+-                        i_curr_button = p_button_ptr->down;
+-                        p_sys->dvd_interpretor.SetSPRM( 0x88, i_curr_button );
+-                        btni_t button_ptr = pci->hli.btnit[i_curr_button-1];
+-                        if ( button_ptr.auto_action_mode )
+-                        {
+-                            vlc_mutex_unlock( &lock );
+-                            vlc_mutex_lock( &p_sys->lock_demuxer );
+-
+-                            // process the button action
+-                            p_sys->dvd_interpretor.Interpret( button_ptr.cmd.bytes, 8 );
+-
+-                            vlc_mutex_unlock( &p_sys->lock_demuxer );
+-                            vlc_mutex_lock( &lock );
+-                        }
+-                    }
+-                }
+-                break;
+-            case ACTIONID_NAV_ACTIVATE:
+-                if ( i_curr_button != 0 && i_curr_button <= pci->hli.hl_gi.btn_ns && i_curr_button <= ARRAY_SIZE(pci->hli.btnit) )
+-                {
+-                    btni_t button_ptr = pci->hli.btnit[i_curr_button-1];
++/* the nearest button to the left or right, for files that don't say which one it is */
++unsigned event_thread_t::Beside( unsigned i_from, int i_dir ) const
++{
++    const unsigned t = Twins(), n = t ? t : pci_packet.hli.hl_gi.btn_ns;
++    if( t && i_from > t )
++        i_from -= t;
++    const btni_t & a = pci_packet.hli.btnit[i_from - 1];
++    unsigned best = 0;
++    int      cost = INT_MAX;
++    for( unsigned i = 1; i <= n; i++ )
++    {
++        const btni_t & b = pci_packet.hli.btnit[i - 1];
++        const int dx = i_dir * ( (int)( b.x_start + b.x_end ) - (int)( a.x_start + a.x_end ) ) / 2;
++        const int dy = abs( (int)( b.y_start + b.y_end ) - (int)( a.y_start + a.y_end ) ) / 2;
++        if( i == i_from || dx <= 0 || dx < dy || dx + 2 * dy >= cost )
++            continue;
++        cost = dx + 2 * dy;
++        best = i;
++    }
++    return best && t ? best + t : best;
++}
+ 
+-                    vlc_mutex_unlock( &lock );
+-                    vlc_mutex_lock( &p_sys->lock_demuxer );
++void event_thread_t::Highlight( const btni_t & button )
++{
++    demux_sys_t *p_sys = p_demux->p_sys;
++    if( p_demux->p_input == NULL )
++        return;
+ 
+-                    // process the button action
+-                    p_sys->dvd_interpretor.Interpret( button_ptr.cmd.bytes, 8 );
++    const uint32_t i_palette = button.btn_coln ? pci_packet.hli.btn_colit.btn_coli[button.btn_coln - 1][0] : 0;
+ 
+-                    vlc_mutex_unlock( &p_sys->lock_demuxer );
+-                    vlc_mutex_lock( &lock );
+-                }
+-                break;
+-            default:
+-                break;
+-            }
+-            i_key_action = 0;
+-        }
++    vlc_global_lock( VLC_HIGHLIGHT_MUTEX );
++    for( int i = 0; i < 4; i++ )
++    {
++        const uint8_t i_alpha = ( i_palette >> ( i * 4 ) ) & 0x0f;
++        p_sys->palette[i][0] = 0;
++        p_sys->palette[i][1] = 0xff;
++        p_sys->palette[i][2] = 0;
++        p_sys->palette[i][3] = i_alpha == 0xf ? 0xff : i_alpha << 4;
++    }
++    var_SetInteger( p_demux->p_input, "x-start", button.x_start );
++    var_SetInteger( p_demux->p_input, "x-end", button.x_end );
++    var_SetInteger( p_demux->p_input, "y-start", button.y_start );
++    var_SetInteger( p_demux->p_input, "y-end", button.y_end );
++    var_SetAddress( p_demux->p_input, "menu-palette", p_sys->palette );
++    var_SetBool( p_demux->p_input, "highlight", true );
++    vlc_global_unlock( VLC_HIGHLIGHT_MUTEX );
++}
+ 
+-        /* MOUSE part */
+-        if( p_vout && ( b_moved || b_clicked ) )
+-        {
+-            int x, y;
++bool event_thread_t::Run( const btni_t & button )
++{
++    const vm_cmd_t cmd = button.cmd; /* a jump may drop the packet this button is in */
++    if( !p_demux->p_sys->dvd_interpretor.Interpret( cmd.bytes, 8 ) )
++        return false;
+ 
+-            var_GetCoords( p_vout, "mouse-moved", &x, &y );
+-            pci_t *pci = &pci_packet;
++    /* show the new page now, not after everything that was read ahead */
++    es_out_Control( p_demux->out, ES_OUT_RESET_PCR );
++    Forget();
++    i_pending = 0;
++    i_wait_until = mdate() + MENU_WAIT;
++    i_hand_until = mdate() + CLOCK_FREQ * 2 / 5;
++    return true;
++}
+ 
+-            if( b_clicked )
+-            {
+-                uint16_t best;
+-                uint32_t dist,d;
+-                int32_t mx,my,dx,dy;
+-
+-                msg_Dbg( p_demux, "Handle Mouse Event: Mouse clicked x(%d)*y(%d)", x, y);
+-
+-                // get current button
+-                best = 0;
+-                dist = std::numeric_limits<uint32_t>::max(); /* >> than  (720*720)+(567*567); */
+-                for(uint16_t button = 1; button <= std::min<uint16_t>(pci->hli.hl_gi.btn_ns, ARRAY_SIZE(pci->hli.btnit)); button++)
+-                {
+-                    btni_t *button_ptr = &(pci->hli.btnit[button-1]);
++bool event_thread_t::Select( unsigned i_button )
++{
++    const btni_t button = pci_packet.hli.btnit[i_button - 1];
++    p_demux->p_sys->dvd_interpretor.SetSPRM( 0x88, i_button );
++    if( button.auto_action_mode )
++        return Run( button );
++    Highlight( button );
++    return false;
++}
+ 
+-                    if(((unsigned)x >= button_ptr->x_start)
+-                     && ((unsigned)x <= button_ptr->x_end)
+-                     && ((unsigned)y >= button_ptr->y_start)
+-                     && ((unsigned)y <= button_ptr->y_end))
+-                    {
+-                        mx = (button_ptr->x_start + button_ptr->x_end)/2;
+-                        my = (button_ptr->y_start + button_ptr->y_end)/2;
+-                        dx = mx - x;
+-                        dy = my - y;
+-                        d = (dx*dx) + (dy*dy);
+-                        /* If the mouse is within the button and the mouse is closer
+-                        * to the center of this button then it is the best choice. */
+-                        if(d < dist) {
+-                            dist = d;
+-                            best = button;
+-                        }
+-                    }
+-                }
++void event_thread_t::Key( int i_query )
++{
++    const unsigned n = pci_packet.hli.hl_gi.btn_ns;
++    unsigned cur = p_demux->p_sys->dvd_interpretor.GetSPRM( 0x88 );
++    if( cur < 1 || cur > n )
++        cur = 1;
++    const btni_t & button = pci_packet.hli.btnit[cur - 1];
++
++    unsigned next = 0;
++    switch( i_query )
++    {
++        case DEMUX_NAV_ACTIVATE: Run( button );                                             return;
++        case DEMUX_NAV_UP:       next = button.up;                                          break;
++        case DEMUX_NAV_DOWN:     next = button.down;                                        break;
++        case DEMUX_NAV_LEFT:     next = button.left ? button.left : Beside( cur, -1 );      break;
++        case DEMUX_NAV_RIGHT:    next = button.right ? button.right : Beside( cur, 1 );     break;
++    }
++    if( next >= 1 && next <= n && next != cur )
++        Select( next );
++}
+ 
+-                if ( best != 0)
+-                {
+-                    btni_t button_ptr = pci->hli.btnit[best-1];
+-                    uint16 i_curr_button = p_sys->dvd_interpretor.GetSPRM( 0x88 );
++int event_thread_t::Nav( int i_query )
++{
++    if( HasMenu() )
++        Key( i_query );
++    else if( mdate() < i_wait_until )
++        i_pending = i_query; /* between two pages */
++    else
++        return VLC_EGENERIC; /* no menu here: VLC changes the volume or skips */
++    return VLC_SUCCESS;
++}
+ 
+-                    msg_Dbg( &p_sys->demuxer, "Clicked button %" PRIu16, best );
+-                    vlc_mutex_unlock( &lock );
+-                    vlc_mutex_lock( &p_sys->lock_demuxer );
+-
+-                    // process the button action
+-                    p_sys->dvd_interpretor.SetSPRM( 0x88, best );
+-                    p_sys->dvd_interpretor.Interpret( button_ptr.cmd.bytes, 8 );
+-
+-                    msg_Dbg( &p_sys->demuxer, "Processed button %" PRIu16, best );
+-
+-                    // select new button
+-                    if ( best != i_curr_button )
+-                    {
+-                        uint32_t i_palette;
+-
+-                        if(button_ptr.btn_coln != 0) {
+-                            i_palette = pci->hli.btn_colit.btn_coli[button_ptr.btn_coln-1][1];
+-                        } else {
+-                            i_palette = 0;
+-                        }
+-
+-                        for( int i = 0; i < 4; i++ )
+-                        {
+-                            uint32_t i_yuv = 0xFF;//p_sys->clut[(hl.palette>>(16+i*4))&0x0f];
+-                            uint8_t i_alpha = (i_palette>>(i*4))&0x0f;
+-                            i_alpha = i_alpha == 0xf ? 0xff : i_alpha << 4;
+-
+-                            p_sys->palette[i][0] = (i_yuv >> 16) & 0xff;
+-                            p_sys->palette[i][1] = (i_yuv >> 0) & 0xff;
+-                            p_sys->palette[i][2] = (i_yuv >> 8) & 0xff;
+-                            p_sys->palette[i][3] = i_alpha;
+-                        }
+-
+-                        vlc_global_lock( VLC_HIGHLIGHT_MUTEX );
+-                        var_SetInteger( p_demux->p_input, "x-start",
+-                                        button_ptr.x_start );
+-                        var_SetInteger( p_demux->p_input, "x-end",
+-                                        button_ptr.x_end );
+-                        var_SetInteger( p_demux->p_input, "y-start",
+-                                        button_ptr.y_start );
+-                        var_SetInteger( p_demux->p_input, "y-end",
+-                                        button_ptr.y_end );
+-                        var_SetAddress( p_demux->p_input, "menu-palette",
+-                                        p_sys->palette );
+-                        var_SetBool( p_demux->p_input, "highlight", true );
+-                        vlc_global_unlock( VLC_HIGHLIGHT_MUTEX );
+-                    }
+-                    vlc_mutex_unlock( &p_sys->lock_demuxer );
+-                    vlc_mutex_lock( &lock );
+-                }
+-            }
+-            else if( b_moved )
+-            {
+-//                dvdnav_mouse_select( NULL, pci, x, y );
+-            }
++/* A hand over a button and an arrow beside it. In a film VLC does what it likes; it hides the pointer.
++ * Between two pages nothing changes for a moment. */
++void event_thread_t::Hand( bool b_moved_now )
++{
++    hand_c::pointer_t now = pointer;
++    if( HasMenu() )
++    {
++        vlc_mutex_locker l( &lock );
++        if( b_moved_now || pointer != hand_c::VLC )
++            now = ButtonAt( i_x, i_y ) ? hand_c::HAND : hand_c::ARROW;
++    }
++    else if( mdate() >= i_hand_until )
++        now = hand_c::VLC;
+ 
+-            b_moved = false;
+-            b_clicked = false;
+-        }
++    if( now == pointer && !( now != hand_c::VLC && b_moved_now && mdate() >= i_next_hand ) )
++        return;
++    if( now != pointer )
++        msg_Dbg( p_demux, "menu: %s", now == hand_c::HAND ? "hand" : now == hand_c::ARROW ? "arrow" : "pointer left to VLC" );
++    pointer = now;
++    i_next_hand = mdate() + VOUT_CHECK / 2;
++    hand.Show( pointer );
++}
+ 
+-        b_vout = false;
++bool event_thread_t::Pump()
++{
++    {
++        vlc_mutex_lock( &lock );
++        const bool b = b_moved;
+         vlc_mutex_unlock( &lock );
+-
+-        /* Always check vout */
+-        if( p_vout == NULL )
++        Hand( b );
++    }
++    if( !HasMenu() )
++    {
++        if( mdate() >= i_wait_until )
+         {
+-            p_vout = (vlc_object_t*) input_GetVout(p_demux->p_input);
+-            if( p_vout)
+-            {
+-                var_AddCallback( p_vout, "mouse-moved", EventMouse, this );
+-                var_AddCallback( p_vout, "mouse-clicked", EventMouse, this );
+-            }
++            vlc_mutex_locker l( &lock );
++            b_moved = b_clicked = false;
++            i_pending = 0;
+         }
++        return false;
+     }
++    Attach();
+ 
+-    /* Release callback */
+-    if( p_vout )
++    if( i_pending )
+     {
+-        var_DelCallback( p_vout, "mouse-moved", EventMouse, this );
+-        var_DelCallback( p_vout, "mouse-clicked", EventMouse, this );
+-        vlc_object_release( p_vout );
++        const int i_query = i_pending;
++        i_pending = 0;
++        Key( i_query );
++        if( !HasMenu() )
++            return true;
+     }
+-    var_DelCallback( p_demux->p_input, "intf-event", EventInput, this );
+-    var_DelCallback( p_demux->obj.libvlc, "key-action", EventKey, this );
+ 
+-    vlc_restorecancel (canc);
+-}
++    int  x, y;
++    bool b_click;
++    {
++        vlc_mutex_locker l( &lock );
++        if( !b_moved && !b_clicked )
++            return false;
++        x = i_x;
++        y = i_y;
++        b_click = b_clicked;
++        b_moved = b_clicked = false;
++    }
+ 
+-void *event_thread_t::EventThread(void *data)
+-{
+-    static_cast<event_thread_t*>(data)->EventThread();
+-    return NULL;
+-}
++    const unsigned i_button = ButtonAt( x, y );
++    if( i_button == 0 )
++        return false;
++    if( b_click )
++    {
++        msg_Dbg( p_demux, "menu: clicked button %u", i_button );
++        p_demux->p_sys->dvd_interpretor.SetSPRM( 0x88, i_button );
++        return Run( pci_packet.hli.btnit[i_button - 1] );
++    }
+ 
++    const unsigned t = Twins();
++    if( t ? !pci_packet.hli.btnit[i_button + t - 1].auto_action_mode
++          : i_button == p_demux->p_sys->dvd_interpretor.GetSPRM( 0x88 ) )
++        return false; /* highlighted already */
++    msg_Dbg( p_demux, "menu: mouse over button %u", i_button );
++    return Select( i_button + t );
++}
+ 
+ demux_sys_t::~demux_sys_t()
+ {
+@@ -632,10 +605,17 @@
+         {
+             p_l0->SkipData(p_stream1->estream, KaxMatroska_Context);
+             p_l0 = p_stream1->estream.FindNextID(EBML_INFO(KaxSegment), UINT64_MAX);
+-            if (p_l0 != nullptr && p_l0->IsDummy())
++            /* another EBML header may come before the next segment */
++            while (p_l0 != nullptr && p_l0->IsDummy())
+             {
+-                delete p_l0;
++                EbmlElement *p_other = p_l0;
+                 p_l0 = nullptr;
++                if (p_other->IsFiniteSize())
++                {
++                    p_other->SkipData(p_stream1->estream, KaxMatroska_Context);
++                    p_l0 = p_stream1->estream.FindNextID(EBML_INFO(KaxSegment), UINT64_MAX);
++                }
++                delete p_other;
+             }
+         }
+         else
+--- a/demux/mkv/demux.hpp
++++ b/demux/mkv/demux.hpp
+@@ -207,6 +207,8 @@
+ class virtual_segment_c;
+ class chapter_item_c;
+ 
++#include "hand.h"
++
+ class event_thread_t
+ {
+ public:
+@@ -216,26 +218,47 @@
+     void SetPci(const uint8_t *data, size_t);
+     void ResetPci();
+ 
++    int  Nav( int i_query );           /* DEMUX_NAV_*; fails when no menu is shown */
++    bool Pump();                       /* does what the mouse asked for; true after a jump */
++    bool MenuKey();                    /* true when the menu key asked for the coming chapter jump */
++    void Expire( vlc_tick_t i_pts );   /* forgets the buttons once the menu is over */
++
+ private:
+-    void EventThread();
+-    static void *EventThread(void *);
++    bool HasMenu() const { return pci_packet.hli.hl_gi.btn_ns > 0; }
++    void Forget();
++    void Attach();
++    void Detach();
++    void Hand( bool b_moved_now );
++    unsigned Twins() const;
++    unsigned ButtonAt( int x, int y ) const;
++    unsigned Beside( unsigned i_from, int i_dir ) const;
++    void Highlight( const btni_t & );
++    bool Run( const btni_t & );
++    bool Select( unsigned i_button );
++    void Key( int i_query );
+ 
+-    static int EventMouse( vlc_object_t *, char const *, vlc_value_t, vlc_value_t, void * );
+     static int EventKey( vlc_object_t *, char const *, vlc_value_t, vlc_value_t, void * );
+-    static int EventInput( vlc_object_t *, char const *, vlc_value_t, vlc_value_t, void * );
++    static int EventMouse( vlc_object_t *, char const *, vlc_value_t, vlc_value_t, void * );
+ 
+     demux_t      *p_demux;
++    vlc_object_t *p_vout = NULL;
++    hand_c       hand;                 /* the pointer over a button */
++    hand_c::pointer_t pointer = hand_c::VLC;
++    vlc_tick_t   i_next_hand = 0;
++    vlc_tick_t   i_hand_until = 0;
++    vlc_tick_t   i_next_check = 0;
++    vlc_tick_t   i_wait_until = 0;
++    vlc_tick_t   i_pci_pts = 0;
++    int          i_pending = 0;
++    bool         b_menu_first = false; /* the file opens with a menu */
++
++    vlc_mutex_t  lock;                 /* the mouse is reported from another thread */
++    bool         b_moved = false;
++    bool         b_clicked = false;
++    vlc_tick_t   i_menu_key = 0;
++    int          i_x = 0;
++    int          i_y = 0;
+ 
+-    bool         is_running;
+-    vlc_thread_t thread;
+-
+-    vlc_mutex_t  lock;
+-    vlc_cond_t   wait;
+-    bool         b_abort;
+-    bool         b_moved;
+-    bool         b_clicked;
+-    int          i_key_action;
+-    bool         b_vout;
+     pci_t        pci_packet;
+ };
+ 
+@@ -300,6 +323,7 @@
+     bool PreparePlayback( virtual_segment_c & new_vsegment, vlc_tick_t i_mk_date );
+     bool AnalyseAllSegmentsFound( demux_t *p_demux, matroska_stream_c *, bool b_initial = false );
+     void JumpTo( virtual_segment_c & vsegment, virtual_chapter_c & vchapter );
++    bool HasMenus() const;
+ 
+     void InitUi();
+     void CleanUi();
+--- a/demux/mkv/matroska_segment.cpp
++++ b/demux/mkv/matroska_segment.cpp
+@@ -1161,9 +1161,39 @@
+     return true;
+ }
+ 
++/* Switches to the tracks a chapter names (ChapterTrack). A picture or sound track that is
++ * playing already and is in the list stays, so a language the user picked is kept. */
++void matroska_segment_c::SelectTracks( const std::vector<uint64_t> & uids )
++{
++    if( uids.empty() )
++        return;
++    for( const es_format_category_e i_cat : { VIDEO_ES, AUDIO_ES } )
++    {
++        mkv_track_t *p_first = NULL;
++        bool b_playing = false;
++        for( auto & it : tracks )
++        {
++            mkv_track_t & track = *it.second;
++            if( track.fmt.i_cat != i_cat || track.p_es == NULL ||
++                std::find( uids.begin(), uids.end(), track.i_uid ) == uids.end() )
++                continue;
++            bool b_selected = false;
++            es_out_Control( sys.demuxer.out, ES_OUT_GET_ES_STATE, track.p_es, &b_selected );
++            b_playing |= b_selected;
++            if( p_first == NULL || ( track.b_default && !p_first->b_default ) )
++                p_first = &track;
++        }
++        if( p_first == NULL || b_playing )
++            continue;
++        msg_Dbg( &sys.demuxer, "chapter uses track %u", p_first->i_number );
++        es_out_Control( sys.demuxer.out, ES_OUT_SET_ES, p_first->p_es );
++    }
++}
++
+ void matroska_segment_c::ESDestroy( )
+ {
+-    sys.p_ev->ResetPci();
++    if( sys.p_ev )
++        sys.p_ev->ResetPci();
+ 
+     for( tracks_map_t::iterator it = tracks.begin(); it != tracks.end(); ++it )
+     {
+--- a/demux/mkv/matroska_segment.hpp
++++ b/demux/mkv/matroska_segment.hpp
+@@ -150,6 +150,7 @@
+     mkv_track_t * FindTrackByBlock(const KaxBlock *, const KaxSimpleBlock * );
+ 
+     bool ESCreate( );
++    void SelectTracks( const std::vector<uint64_t> & uids );
+     void ESDestroy( );
+ 
+     static bool CompareSegmentUIDs( const matroska_segment_c * item_a, const matroska_segment_c * item_b );
+--- a/demux/mkv/matroska_segment_parse.cpp
++++ b/demux/mkv/matroska_segment_parse.cpp
+@@ -275,6 +275,7 @@
+         }
+         E_CASE( KaxTrackUID, tuid )
+         {
++            vars.tk->i_uid = static_cast<uint64>( tuid );
+             debug( vars, "Track UID=%x", static_cast<uint32>( tuid ) );
+         }
+         E_CASE( KaxTrackType, ttype )
+@@ -1285,6 +1286,16 @@
+             debug( vars, "ChapterCountry=%s", static_cast<std::string const&>( ct ).c_str() );
+         }
+ 
++        E_CASE( KaxChapterTrack, ct )
++        {
++            debug( vars, "ChapterTrack" );
++            dispatcher.iterate( ct.begin(), ct.end(), &vars );
++        }
++        E_CASE( KaxChapterTrackNumber, uid ) /* ChapterTrackUID in the standard */
++        {
++            vars.chapters.track_uids.push_back( static_cast<uint64>( uid ) );
++            debug( vars, "ChapterTrackUID=%" PRIu64, vars.chapters.track_uids.back() );
++        }
+         E_CASE( KaxChapterProcess, cp )
+         {
+             debug( vars, "ChapterProcess" );
+--- a/demux/mkv/mkv.cpp
++++ b/demux/mkv/mkv.cpp
+@@ -50,37 +50,13 @@
+ static void Close( vlc_object_t * );
+ 
+ vlc_module_begin ()
+-    set_shortname( "Matroska" )
+-    set_description( N_("Matroska stream demuxer" ) )
+-    set_capability( "demux", 50 )
++    set_shortname( "MKV menus" )
++    set_description( N_("Matroska files with menus" ) )
++    set_capability( "demux", 60 )
+     set_callbacks( Open, Close )
+     set_category( CAT_INPUT )
+     set_subcategory( SUBCAT_INPUT_DEMUX )
+ 
+-    add_bool( "mkv-use-ordered-chapters", true,
+-            N_("Respect ordered chapters"),
+-            N_("Play chapters in the order specified in the segment."), false );
+-
+-    add_bool( "mkv-use-chapter-codec", true,
+-            N_("Chapter codecs"),
+-            N_("Use chapter codecs found in the segment."), true );
+-
+-    add_bool( "mkv-preload-local-dir", true,
+-            N_("Preload MKV files in the same directory"),
+-            N_("Preload matroska files in the same directory to find linked segments (not good for broken files)."), false );
+-
+-    add_bool( "mkv-seek-percent", false,
+-            N_("Seek based on percent not time"),
+-            N_("Seek based on percent not time."), true );
+-
+-    add_bool( "mkv-use-dummy", false,
+-            N_("Dummy Elements"),
+-            N_("Read and discard unknown EBML elements (not good for broken files)."), true );
+-
+-    add_bool( "mkv-preload-clusters", false,
+-            N_("Preload clusters"),
+-            N_("Find all cluster positions by jumping cluster-to-cluster before playback"), true );
+-
+     add_shortcut( "mka", "mkv" )
+ vlc_module_end ()
+ 
+@@ -110,6 +86,10 @@
+     if( p_peek[0] != 0x1a || p_peek[1] != 0x45 ||
+         p_peek[2] != 0xdf || p_peek[3] != 0xa3 ) return VLC_EGENERIC;
+ 
++    bool b_seekable = false;
++    if( vlc_stream_Control( p_demux->s, STREAM_CAN_SEEK, &b_seekable ) || !b_seekable )
++        return VLC_EGENERIC;
++
+     /* Set the demux function */
+     p_demux->pf_demux   = Demux;
+     p_demux->pf_control = Control;
+@@ -130,6 +110,12 @@
+         goto error;
+     }
+ 
++    if( !p_sys->HasMenus() )
++    {
++        msg_Dbg( p_demux, "no menu in this file, leaving it to VLC's own reader" );
++        goto error;
++    }
++
+     for (size_t i=0; i<p_stream->segments.size(); i++)
+     {
+         p_stream->segments[i]->Preload();
+@@ -402,6 +388,8 @@
+ 
+         case DEMUX_SET_SEEKPOINT:
+             i_skp = va_arg( args, int );
++            if( p_sys->p_ev && p_sys->p_ev->MenuKey() )
++                return Seek( p_demux, 0, -1, NULL );
+ 
+             // TODO change the way it works with the << & >> buttons on the UI (+1/-1 instead of a number)
+             if( p_sys->titles.size() && i_skp < p_sys->titles[p_sys->i_current_title]->i_seekpoint)
+@@ -442,6 +430,13 @@
+             b = va_arg( args, int ); /* precise? */
+             msg_Dbg(p_demux,"SET_TIME to %" PRId64, i64 );
+             return Seek( p_demux, i64, -1, NULL, b );
++
++        case DEMUX_NAV_ACTIVATE:
++        case DEMUX_NAV_UP:
++        case DEMUX_NAV_DOWN:
++        case DEMUX_NAV_LEFT:
++        case DEMUX_NAV_RIGHT:
++            return p_sys->p_ev ? p_sys->p_ev->Nav( i_query ) : VLC_EGENERIC;
+         default:
+             return VLC_EGENERIC;
+     }
+@@ -656,8 +651,8 @@
+             if ( track.fmt.i_cat == DATA_ES )
+             {
+                 // TODO handle the start/stop times of this packet
+-                if( p_block->i_size >= sizeof(pci_t))
+-                    p_sys->p_ev->SetPci( &p_block->p_buffer[1], p_block->i_buffer-1);
++                if( p_sys->p_ev )
++                    p_sys->p_ev->SetPci( p_block->p_buffer, p_block->i_buffer );
+                 block_Release( p_block );
+                 return;
+             }
+@@ -709,6 +704,9 @@
+ 
+     vlc_mutex_locker demux_lock ( &p_sys->lock_demuxer );
+ 
++    if( p_sys->p_ev && p_sys->p_ev->Pump() )
++        return VLC_DEMUXER_SUCCESS;
++
+     virtual_segment_c  *p_vsegment = p_sys->p_current_vsegment;
+ 
+     if( p_sys->i_pts >= p_sys->i_start_pts )
+@@ -808,6 +806,8 @@
+ 
+     BlockDecode( p_demux, block, simpleblock, additions,
+                  p_sys->i_pts, i_block_duration, b_key_picture, b_discardable_picture );
++    if( p_sys->p_ev )
++        p_sys->p_ev->Expire( p_sys->i_pts );
+ 
+     delete block;
+     delete additions;
+@@ -815,6 +815,16 @@
+     return VLC_DEMUXER_SUCCESS;
+ }
+ 
++/* true when a file has DVD style button packets */
++bool demux_sys_t::HasMenus() const
++{
++    for( const matroska_segment_c *p_segment : opened_segments )
++        for( const auto & track : p_segment->tracks )
++            if( track.second->codec == "B_VOBBTN" )
++                return true;
++    return false;
++}
++
+ mkv_track_t::mkv_track_t(enum es_format_category_e es_cat) :
+     b_default(true)
+   ,b_enabled(true)
+--- a/demux/mkv/mkv.hpp
++++ b/demux/mkv/mkv.hpp
+@@ -217,6 +217,7 @@
+         bool         b_enabled;
+         bool         b_forced;
+         track_id_t   i_number;
++        uint64_t     i_uid = 0;
+ 
+         unsigned int i_extra_data;
+         uint8_t      *p_extra_data;
+--- a/demux/mkv/virtual_segment.cpp
++++ b/demux/mkv/virtual_segment.cpp
+@@ -473,6 +473,8 @@
+             }
+ 
+             p_current_vchapter = p_cur_vchapter;
++            if( p_cur_vchapter->p_chapter )
++                p_cur_vchapter->segment.SelectTracks( p_cur_vchapter->p_chapter->track_uids );
+             if ( p_cur_vchapter->i_seekpoint_num > 0 )
+             {
+                 demux.info.i_update |= INPUT_UPDATE_TITLE | INPUT_UPDATE_SEEKPOINT;
+@@ -554,6 +556,8 @@
+         else
+         {
+             p_current_vchapter = p_vchapter;
++            if( p_vchapter->p_chapter )
++                p_vchapter->segment.SelectTracks( p_vchapter->p_chapter->track_uids );
+ 
+             return p_current_vchapter->segment.Seek( demuxer, i_mk_date, i_mk_time_offset, b_precise );
+         }

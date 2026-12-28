@@ -54,6 +54,8 @@ After an MKV export, press **▶ Play with menu**. The film opens in your web br
 
 ## In VLC
 
+**The [MKV menus plugin for VLC](vlc-plugin/README.md) ([download](https://github.com/Hojokaiser/VideoMenuStudio/releases/tag/vlc-plugin-1.1))** makes MKV menus behave as on a DVD: a hand pointer, buttons that light up under the mouse, and arrow keys that leave the volume alone. Its Windows version hasn't been run yet. The notes below are for VLC without the plugin.
+
 - Mouse, Up, Down and Enter work on every page.
 - Added subtitles do not come on by themselves after a menu, even when set to show by default. Press V, or choose your preferred subtitle language once in VLC's preferences.
 - Left and Right work on pages with a loop of 8 seconds or less.

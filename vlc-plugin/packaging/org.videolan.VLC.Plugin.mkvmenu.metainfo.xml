@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="addon">
+  <id>org.videolan.VLC.Plugin.mkvmenu</id>
+  <extends>org.videolan.VLC</extends>
+  <name>MKV menus for VLC</name>
+  <summary>Makes DVD-style menus in MKV files respond to the mouse and the arrow keys</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LGPL-2.1-or-later</project_license>
+  <url type="homepage">https://hojokaiser.github.io/VideoMenuStudio/</url>
+</component>

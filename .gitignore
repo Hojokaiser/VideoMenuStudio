@@ -6,3 +6,4 @@
 __pycache__
 /packaging/windows/identity.json
 /keys
+/vlc-plugin/build
