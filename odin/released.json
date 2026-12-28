@@ -1,7 +1,7 @@
 {
  "components": {
-  "version": "1.0",
-  "content": "94b5e9def4c26f3e9f74895e62731f35e9f7814fd6b74746aebb02bd3e18d8f7"
+  "version": "1.1",
+  "content": "d32f1b379c4a6963c099e73d6fd3eeb02c242a61be12fb0d85f5bf1776b75b4e"
  },
  "controls": {
   "version": "1.2",
@@ -60,16 +60,16 @@
   "content": "f20fbbda8e974e429db453d850d943e97e36263ca5da3a80e1f1d7ff525515da"
  },
  "export": {
-  "version": "1.3",
-  "content": "ec8d240a95772723c8cb56e33a7e73a16faf2373b5c73d8d2fb0fcb8088a3f14"
+  "version": "1.4",
+  "content": "9d842c7dcc9187c886d36efe85afc657b0128b94157fa5dc72af385af9af9a36"
  },
  "export-dvd": {
-  "version": "1.2",
-  "content": "33785ef89869106c15ee9cc53383d960f7f6351e29cf2f28d016dce4a9356b92"
+  "version": "1.3",
+  "content": "ec7db07a748d3b3075cbb42c211f75794c2468cbf7ae7e621318077e17595674"
  },
  "export-mkv": {
-  "version": "1.2",
-  "content": "5246fb65e2c5d5a47b8099e9c9badb41b2bb2c700152fd5998b8b3a41c1dece9"
+  "version": "1.3",
+  "content": "9bef82366f184426330fdfeceb19075c71dcc6321da8d829acdcc28d4ee14c8e"
  },
  "open-dvd": {
   "version": "1.1",
@@ -98,5 +98,25 @@
  "player": {
   "version": "1.0",
   "content": "c4bb45cc50e0068da84509f68cb906d95a956c3404708c18a13bf6ef6a7ce895"
+ },
+ "dvd-subtitles": {
+  "version": "1.0",
+  "content": "546a084073c03929351a3178d4238285f68c225b0841d7ad6a2c9e94f4b5e859"
+ },
+ "format-dvd": {
+  "version": "1.0",
+  "content": "93bf54cdaae503e724321723336bc11ab66bef4e3c98b182afe3ad1ed63c4158"
+ },
+ "format-mkv": {
+  "version": "1.0",
+  "content": "dd954930da7a61f5162e3dd4d51308427633f098de7400bf289df1c36a9e5b10"
+ },
+ "iso": {
+  "version": "1.0",
+  "content": "95569dc4c6a088ac8354cc125994c793a4294ad7b2f55781754b1109e2978a0e"
+ },
+ "menu-video": {
+  "version": "1.0",
+  "content": "9d01c4521eb1553769cc50f57c089cfda41819fd399c965c403a4291f749ad82"
  }
 }

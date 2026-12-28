@@ -983,19 +983,19 @@
    "name": "component_version",
    "args": "id: string",
    "returns": "-> string",
-   "released": false
+   "released": true
   },
   {
    "name": "components_missing",
    "args": "needs: map[string]string, encoders: []string",
    "returns": "-> string",
-   "released": false
+   "released": true
   },
   {
    "name": "python_program",
    "args": "",
    "returns": "-> string",
-   "released": false
+   "released": true
   }
  ],
  "state": {
@@ -1092,6 +1092,11 @@
    "lines: [dynamic]string,",
    "wait: u64,",
    "shot: string,"
+  ],
+  "Registry": [
+   "list:                        [dynamic]Component,",
+   "path:                        string,",
+   "ffmpeg, ffmpeg_from, encoders: string,"
   ]
  },
  "types": [
@@ -1166,7 +1171,8 @@
    "Edge :: struct {port: Port, to: Target, a, b: V2, linked: bool}",
    "Drag :: enum {None, Pan, Card, Link, Chip}",
    "Page :: enum {Flow, Design, Components}",
-   "Ask :: enum {Open, Save, Video, Picture, Part}"
+   "Ask :: enum {Open, Save, Video, Picture, Part}",
+   "Component :: struct {id, version, kind, json: string, engine: []u8}"
   ]
  ]
 }
