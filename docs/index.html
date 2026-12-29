@@ -74,6 +74,21 @@ nav a{text-decoration:none;padding-block:10px;font-size:16px}nav a:hover{text-de
 .sand{background:var(--sand)}.deep{background:var(--deep);color:#fff}.deep li::before{background:var(--sun)}
 .more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 48px;margin-top:36px}.more p{margin-top:8px}
 
+#vlc{background:var(--sea);color:#fff}#vlc li::before{background:var(--sun)}
+#vlc .btn{background:#fff;color:var(--deep)}#vlc .btn:hover{background:var(--sand)}
+.pair{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px}
+.small{font-size:16px}
+.player{border-radius:12px;overflow:hidden;background:#e9eef0;color:var(--ink);box-shadow:0 26px 60px #0a222b80}
+.player>p{max-width:none;padding:10px 16px;font-size:15px}
+.screen{position:relative;aspect-ratio:16/9;display:grid;align-content:center;justify-items:center;gap:clamp(6px,1.1vw,12px);background:url(page/harbour.svg) center/cover;cursor:default}
+.screen::before{content:"";position:absolute;inset:0;background:#0a222b8c}
+.screen>*{position:relative}
+.screen strong{color:#fff;font-size:clamp(20px,2.6vw,34px);line-height:1.2}
+.screen button{appearance:none;width:min(46%,280px);min-height:clamp(34px,4vw,48px);border:2px solid #ffffff61;border-radius:8px;background:#0a1a21c7;color:#fff;font:700 clamp(15px,1.4vw,18px) Lato,system-ui,sans-serif;cursor:pointer}
+.screen button.at{background:var(--sun);border-color:var(--sun);color:#20160a}
+.screen svg{position:absolute;width:clamp(26px,3vw,38px);left:61%;top:53%;pointer-events:none}
+.screen:hover svg,.screen:focus-within svg{display:none}
+
 .get{background:var(--coral);color:#200b05;padding:0}
 #coffee a{color:inherit;text-underline-offset:4px}
 #download{padding:clamp(36px,5vw,72px) max(5vw,18px) clamp(52px,7vw,96px)}
@@ -93,7 +108,7 @@ footer{background:var(--deep);color:#dbe8ec;font-size:16px}footer .in{display:gr
 <header class="top" id="top">
   <div class="film" id="film" aria-hidden="true"><img class="on" src="page/openwater.svg" alt=""></div>
   <div class="in">
-    <nav aria-label="Main"><b><img src="page/icon.svg" width="36" height="36" alt="">Video Menu Studio</b><a class="x" href="#makes">What it makes</a><a class="x" href="#design">Design</a><a href="#download">Download</a></nav>
+    <nav aria-label="Main"><b><img src="page/icon.svg" width="36" height="36" alt="">Video Menu Studio</b><a class="x" href="#makes">What it makes</a><a class="x" href="#design">Design</a><a class="x" href="#vlc">VLC plugin</a><a href="#download">Download</a></nav>
     <div class="words"><h1>Put a real menu in your own videos</h1>
       <p>Play, pick a scene, go back: like a DVD, but with MKV files in full quality. This menu works, so try it.</p></div>
     <div class="menu" id="menu"><div><button type="button" class="at">Play</button></div></div>
@@ -104,7 +119,7 @@ footer{background:var(--deep);color:#dbe8ec;font-size:16px}footer .in{display:gr
 <section class="band" id="makes"><div class="in">
   <h2>One project, three places to watch it</h2>
   <div class="kinds">
-    <section class="k1"><h3>MKV files</h3><p>A small menu file, and each film as a normal MKV beside it.</p><dl><div><dt>Menus work in</dt><dd>This app’s player, or VLC on a computer</dd></div><div><dt>Picture</dt><dd>Your original, copied without any loss</dd></div><div><dt>In other players</dt><dd>Open a film’s own file to watch it without the menu</dd></div></dl></section>
+    <section class="k1"><h3>MKV files</h3><p>A small menu file, and each film as a normal MKV beside it.</p><dl><div><dt>Menus work in</dt><dd>This app’s player, or VLC on a computer, best with <a href="#vlc">our plugin</a></dd></div><div><dt>Picture</dt><dd>Your original, copied without any loss</dd></div><div><dt>In other players</dt><dd>Open a film’s own file to watch it without the menu</dd></div></dl></section>
     <section class="k2"><h3>TV file</h3><p>A DVD image of any size, for the remote. In the app: DVD, then “TV file”.</p><dl><div><dt>Menus work in</dt><dd>VLC on Android TV, from a USB drive</dd></div><div><dt>Picture</dt><dd>DVD resolution</dd></div><div><dt>New</dt><dd>Checked with VLC on a computer, not yet on a real TV</dd></div></dl></section>
     <section class="k3"><h3>DVD disc</h3><p>An image to burn on a 4.7 or 8.5 GB disc.</p><dl><div><dt>Menus work in</dt><dd>DVD players and VLC</dd></div><div><dt>Picture</dt><dd>DVD resolution, PAL or NTSC</dd></div><div><dt>Subtitles</dt><dd>In colour, as close as a DVD allows</dd></div></dl></section>
   </div>
@@ -132,7 +147,19 @@ footer{background:var(--deep);color:#dbe8ec;font-size:16px}footer .in{display:gr
 <div class="in more">
   <div><h3>Bring in an old DVD</h3><p>Its pages, button places and links become a project you can change. Copy-protected discs don't open.</p></div>
   <div><h3>Your films stay untouched</h3><p>Every export is new, and your originals are never changed. Only the first menu page gets a small “Made with” line.</p></div>
-  <div><h3>Nothing else to install</h3><p>The video tools are included. Menus open in your web browser, or in VLC if you have it.</p></div>
+  <div><h3>Nothing else to install</h3><p>The video tools are included. Menus open in your web browser, or in VLC with <a href="#vlc">our plugin</a>.</p></div>
+</div></section>
+
+<section class="band" id="vlc"><div class="in two flip">
+  <div class="player shot"><p>Movie night.mkv in VLC</p>
+    <div class="screen" id="screen"><strong id="said">Movie night</strong><button type="button">Play</button><button type="button" class="at">Scenes</button><button type="button">Extras</button>
+      <svg viewBox="0 0 24 28" aria-hidden="true"><path d="M8 2.6c1.2 0 2 .9 2 2.1v6.1l1-.1c1 0 1.700.4 2 1.200.3-.3.8-.4 1.300-.4 1 0 1.700.5 2 1.300.3-.2.7-.3 1.100-.3 1.300 0 2.100.9 2.100 2.300v4.700c0 4-2.300 6.500-6.200 6.500-3.200 0-4.900-1.300-6.500-4.100l-2.900-5c-.6-1-.3-2 .5-2.500.8-.4 1.600-.2 2.300.6L6 16.400V4.700c0-1.200.8-2.100 2-2.100z" fill="#fff" stroke="#12262e" stroke-width="1.500" stroke-linejoin="round"/></svg></div></div>
+  <div class="txt"><h2>Menus in VLC, like on a DVD</h2>
+    <p>VLC can open MKV menus, but it treats them like any other film. Our free plugin finishes the job.</p>
+    <ul><li>The pointer becomes a hand over a button, and the button lights up</li><li>Arrow keys move through the menu and leave the volume alone</li><li>Shift+M brings you back to the menu</li></ul>
+    <p>Open the file and press Install. It finds every VLC on your computer by itself, checks that the menus work, and can take the plugin out again.</p>
+    <div class="pair"><a class="btn" href="https://github.com/Hojokaiser/VideoMenuStudio/releases/download/vlc-plugin-1.2/MKV-menus-for-VLC-1.2-Windows.exe">Plugin for Windows</a><a class="btn" href="https://github.com/Hojokaiser/VideoMenuStudio/releases/download/vlc-plugin-1.2/MKV-menus-for-VLC-1.2-Linux.AppImage">Plugin for Linux</a></div>
+    <p class="small"><strong>Windows:</strong> installed or portable VLC, about 1 MB. <strong>Linux:</strong> Flatpak, system package, AppImage or Snap, about 2 MB. Tested with the Windows VLC on Linux, but not on a Windows PC yet. <a href="https://github.com/Hojokaiser/VideoMenuStudio/tree/main/vlc-plugin">Details and source code</a></p></div>
 </div></section>
 
 <div class="get">
@@ -197,6 +224,11 @@ menu.onkeydown=e=>{
   if(k){e.preventDefault();pick(at+k,true)}else if(e.key=='Escape')home(0);
 };
 home(0,false);
+{ // the small menu in the VLC section
+  const b=[...document.querySelectorAll('#screen button')],on=i=>b.forEach((x,k)=>x.classList.toggle('at',k==i)),says=['Playing the film','Choose a scene','Choose an extra'];
+  b.forEach((x,i)=>{x.onmouseenter=x.onfocus=()=>on(i);x.onclick=()=>{on(i);$('said').textContent=says[i]};
+    x.onkeydown=e=>{const d={ArrowUp:-1,ArrowDown:1}[e.key];if(d){e.preventDefault();b[Math.max(0,Math.min(2,i+d))].focus()}else if(e.key=='M'&&e.shiftKey)$('said').textContent='Movie night'}});
+}
 // the newest files, straight from GitHub; without an answer the buttons open the release page
 fetch('https://api.github.com/repos/Hojokaiser/VideoMenuStudio/releases/latest').then(r=>r.ok?r.json():null).then(d=>{
   if(!d||!d.assets)return;
