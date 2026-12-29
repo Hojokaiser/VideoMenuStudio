@@ -1,0 +1,7 @@
+#!/bin/bash
+# Starts the VLC from the Snap store with the menu plugin. The Snap's own start script clears VLC_PLUGIN_PATH,
+# so this does the script's other steps itself, inside the Snap's sandbox.
+exec snap run --shell vlc -c '
+  export LD_LIBRARY_PATH="$SNAP/usr/lib:$SNAP/usr/lib/vlc:$LD_LIBRARY_PATH" KDE_FORK_SLAVES=1 QT_QPA_PLATFORM=xcb
+  export VLC_PLUGIN_PATH="$SNAP_USER_COMMON/vlc-mkv-menus"
+  exec "$SNAP/usr/bin/vlc" --config="$SNAP_USER_COMMON/vlcrc" "$@"' vlc "$@"

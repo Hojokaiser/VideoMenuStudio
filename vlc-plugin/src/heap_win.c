@@ -62,4 +62,8 @@ char *__cdecl strdup( const char *s )
     return p ? memcpy( p, s, n ) : NULL;
 }
 char *__cdecl _strdup( const char *s ) { return strdup( s ); }
+#ifdef _WIN64
 char *(__cdecl *__imp__strdup)( const char * ) = _strdup;
+#else  /* 32-bit names get one more underscore */
+char *(__cdecl *_imp___strdup)( const char * ) = _strdup;
+#endif

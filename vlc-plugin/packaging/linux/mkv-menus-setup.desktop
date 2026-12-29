@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MKV menus for VLC Setup
+Comment=Adds DVD-style menus for MKV files to VLC
+Exec=AppRun
+Icon=mkv-menus-setup
+Categories=AudioVideo;
+Terminal=false

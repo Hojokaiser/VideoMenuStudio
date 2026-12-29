@@ -1,0 +1,22 @@
+#!/bin/bash
+# Copies the installer out of the AppImage first: the administrator can't read inside a mounted one.
+here=$(dirname "$(readlink -f "$0")")
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mkv-menus.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+cp "$here"/setup/* "$tmp/"
+[ $# = 0 ] || { "$tmp/setup.sh" "$@"; exit; }     # in a terminal: install, check, remove, -y
+if /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "4.0"); from gi.repository import Gtk' 2> /dev/null; then
+  /usr/bin/python3 "$tmp/setup.py"; exit
+fi
+# desktops without GTK 4 for Python: simple dialogs
+export MENUS_GUI=1
+title="MKV menus for VLC" q="Add DVD-style menus for MKV files to every VLC on this PC? If VLC is missing, it is downloaded first. Close VLC before you continue."
+if command -v kdialog > /dev/null; then
+  kdialog --title "$title" --yesno "$q" || exit 0
+  if out=$("$tmp/setup.sh" install -y 2>&1); then kdialog --title "$title" --msgbox "$out"; else kdialog --title "$title" --error "$out"; fi
+elif command -v zenity > /dev/null; then
+  zenity --question --title "$title" --text "$q" || exit 0
+  if out=$("$tmp/setup.sh" install -y 2>&1); then zenity --info --no-markup --title "$title" --text "$out"; else zenity --error --no-markup --title "$title" --text "$out"; fi
+else
+  echo "No window can be shown here. To install, run this in a terminal with: install -y" >&2; exit 1
+fi
