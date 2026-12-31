@@ -257,8 +257,8 @@ scene :: proc(t: ^Title, ms: int, small: string) -> string {
 	_ = os.make_directory_all(dir)
 	file := fmt.tprintf("%s/%016x.jpg", dir, hash.fnv64a(transmute([]u8)fmt.tprintf("%s|%d|%d", t.path, t.duration, ms)))
 	if !os.exists(file) {
-		_, _, _, _ = os.process_exec({command = {"ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", fmt.tprintf("%.3f", f64(ms) / 1000), "-i", t.path,
-			"-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", file}}, context.temp_allocator)
+		_, _ = run_text({"ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", fmt.tprintf("%.3f", f64(ms) / 1000), "-i", t.path,
+			"-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", file})
 	}
 	return file if os.exists(file) else small
 }

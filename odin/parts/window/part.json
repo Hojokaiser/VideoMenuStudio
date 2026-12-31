@@ -1,6 +1,6 @@
 {
  "name": "Window",
- "version": "1.9",
+ "version": "1.10",
  "about": "Toolbar, mouse and keys",
- "notes": "Fits small screens, and closing stops everything it started"
+ "notes": "Delete, right clicks and lists get along better"
 }

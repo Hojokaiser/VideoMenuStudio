@@ -1,7 +1,7 @@
 """Opens a DVD for the Odin edition, which starts this as a second program.
 
   python open-dvd.zip <program folder> <command> ...
-    look <disc> <folder for small pictures>                      what is on it
+    look <disc> <folder for small pictures> <stop file>           what is on it
     make <disc> <folder> <stop file> <old|new> <videos to skip>   the project
 Every line it prints is one JSON object: {at, doing} while it works, and at the end {ok, text, notes, ...}.
 """
@@ -38,7 +38,7 @@ def tell(**what):
 
 def main():
     from menustudio import host, opendvd
-    host.end_with_parent(rest[2] if command == "make" else "", ended)
+    host.end_with_parent(rest[2], ended)
     if command == "make":
         host.step_aside()
     if command == "look":

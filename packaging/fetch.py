@@ -1,6 +1,9 @@
 """Download the parts of the packages into $PARTS and check their published SHA-256 sums."""
 import json,urllib.request,hashlib,os,re,sys,subprocess,tarfile,io
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import tree
+LINUX=tree.LINUX+['sdl3','libdav1d7']
 D=os.environ.get('PARTS') or os.path.expanduser('~/.cache/video-menu-studio-build/parts')
 UA={'User-Agent':'package-build'}
 for x in ('pypi','appimage','conda','msys'): os.makedirs(f'{D}/{x}',exist_ok=True)
@@ -48,7 +51,7 @@ def ok(v,spec):
     return len(p)<3 or bool(re.fullmatch(p[2].replace('*','.*'),v['build']))
 
 import itertools
-ROOT=['python 3.14.*','python_abi 3.14.* *_cp314','pygobject','pillow','gtk4','libadwaita','ffmpeg * gpl*']
+ROOT=['python 3.14.*','python_abi 3.14.* *_cp314','pillow','sdl3','libdav1d7']
 rank=lambda v:(not v.get('track_features'),ver(v['version']),v['build_number'],v.get('timestamp',0))
 def solve(fixed):
     """Pick the newest build of everything that agrees with the fixed packages; grow the fixed set on conflicts."""
@@ -82,7 +85,9 @@ seen,why=solve({'python':py,'python_abi':abi})
 if not seen: sys.exit('solver: '+why)
 rnd,viol,bad=0,[],[]
 print('conda',len(seen),round(sum(v['size'] for v in seen.values())/1e6),'MB; rounds',rnd,'unmet',viol,[b for b in bad if b[0]==rnd])
-del seen['python_abi']
+lack=[n for n in LINUX if n not in seen]
+if lack: sys.exit('not among the packages: '+' '.join(lack))
+seen={n:seen[n] for n in LINUX}                    # the rest only helped to choose versions that fit together
 for v in seen.values(): jobs.append((f"https://conda.anaconda.org/conda-forge/{v['ch']}/{v['fn']}",f"{D}/conda/{v['fn']}",v['sha256']))
 # MSYS2
 M='https://repo.msys2.org/mingw/ucrt64/'; raw=subprocess.run(['zstd','-dc'],input=get(M+'ucrt64.db.tar.zst'),capture_output=True).stdout
@@ -92,10 +97,7 @@ for m in t:
     if m.name.endswith('/desc'):
         f={k:v.split('\n') for k,v in re.findall(r'%(\w+)%\n(.*?)\n\n',t.extractfile(m).read().decode()+'\n',re.S)}; W[f['NAME'][0]]=f
         for x in f.get('PROVIDES',[]): prov.setdefault(re.split('[<>=]',x)[0],f['NAME'][0])
-pre='mingw-w64-ucrt-x86_64-'; q=[pre+x for x in ('python','python-gobject','python-pillow','gtk4','libadwaita','ffmpeg')]; win={}
-while q:
-    n=re.split('[<>=]',q.pop())[0]; n=n if n in W else prov.get(n)
-    if n and n not in win: win[n]=W[n]; q+=W[n].get('DEPENDS',[])
+pre='mingw-w64-ucrt-x86_64-'; win={n:W[pre+n] for n in tree.WINDOWS+['dav1d']}   # tree.py says if one is missing
 print('msys',len(win),round(sum(int(f['CSIZE'][0]) for f in win.values())/1e6),'MB')
 for f in win.values(): jobs.append((M+f['FILENAME'][0],f"{D}/msys/{f['FILENAME'][0]}",f['SHA256SUM'][0]))
 # NSIS makes the Windows installer

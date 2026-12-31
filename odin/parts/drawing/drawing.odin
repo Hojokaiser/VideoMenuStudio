@@ -9,6 +9,7 @@ import "core:math/linalg"
 import "core:os"
 import "core:slice"
 import "core:strings"
+import "core:unicode/utf8"
 import sdl "vendor:sdl3"
 import stbi "vendor:stb/image"
 import stbtt "vendor:stb/truetype"
@@ -444,7 +445,26 @@ paragraph :: proc(s: string, p: V2, w, size: f32, c: Color) -> f32 {
 	rest := s
 	for para in strings.split_lines_iterator(&rest) {
 		line, words := "", para
-		for word in strings.split_iterator(&words, " ") {
+		for next in strings.split_iterator(&words, " ") {
+			word := next
+			if text_width(word, size) > w { // a long folder name: it goes on in the next line
+				if line != "" {
+					text(line, {p.x, y}, size, c)
+					y += size * 1.4
+					line = ""
+				}
+				for text_width(word, size) > w {
+					n := 0
+					for r, i in word {
+						if i > 0 && text_width(word[:i + utf8.rune_size(r)], size) > w do break
+						n = i + utf8.rune_size(r)
+					}
+					if n >= len(word) do break
+					text(word[:n], {p.x, y}, size, c)
+					y += size * 1.4
+					word = word[n:]
+				}
+			}
 			longer := word if line == "" else strings.concatenate({line, " ", word}, context.temp_allocator)
 			if line != "" && text_width(longer, size) > w {
 				text(line, {p.x, y}, size, c)
@@ -485,8 +505,16 @@ make_room :: proc() {
 	}
 }
 
+@(private = "file")
+failed: map[u64]u64 // when it could not be read
+
 picture :: proc(path: string) -> (Picture, bool) {
 	if path == "" do return {}, false
+	if p, ok := gr.pictures[path]; ok && p.tex == nil && sdl.GetTicks() > failed[id_of(path)] + 2000 { // it may be there by now
+		name, _ := delete_key(&gr.pictures, path)
+		delete_key(&shown, path)
+		delete(name)
+	}
 	if p, ok := gr.pictures[path]; ok {
 		if at, known := &shown[path]; known do at^ = round
 		return p, p.tex != nil
@@ -506,12 +534,35 @@ picture :: proc(path: string) -> (Picture, bool) {
 			data = make([^]u8, nw * nh * 4)
 			stbi.resize_uint8_linear(px, i64(w), i64(h), 0, data, i64(nw), i64(nh), 0, .RGBA)
 		}
+		if turn := photo_turn(path); turn > 1 { // a photo that was taken with the camera on its side
+			old, ow, oh := ([^]u32)(data), nw, nh
+			if turn > 4 do nw, nh = nh, nw
+			new := make([^]u32, nw * nh)
+			for y in 0 ..< nh do for x in 0 ..< nw {
+				a, b := x, y
+				switch turn {
+				case 2: a = nw - 1 - x
+				case 3: a, b = nw - 1 - x, nh - 1 - y
+				case 4: b = nh - 1 - y
+				case 5: a, b = y, x
+				case 6: a, b = y, nw - 1 - x
+				case 7: a, b = nh - 1 - y, nw - 1 - x
+				case 8: a, b = nh - 1 - y, x
+				}
+				new[y * nw + x] = old[b * ow + a]
+			}
+			_ = oh
+			if data != px do free(data)
+			data = ([^]u8)(new)
+		}
 		p.tex = sdl.CreateTexture(gr.ren, .RGBA32, .STATIC, nw, nh)
 		sdl.UpdateTexture(p.tex, nil, data, nw * 4)
 		sdl.SetTextureBlendMode(p.tex, sdl.BLENDMODE_BLEND)
 		p.w, p.h = f32(nw), f32(nh)
 		if data != px do free(data)
 	}
+	if p.tex == nil do failed[id_of(path)] = sdl.GetTicks()
+	else do delete_key(&failed, id_of(path))
 	name := strings.clone(path)
 	gr.pictures[name], shown[name] = p, round
 	return p, p.tex != nil

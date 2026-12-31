@@ -1,6 +1,6 @@
 {
  "name": "Export",
- "version": "1.5",
+ "version": "1.6",
  "about": "The export page: shows the installed formats",
- "notes": "Ends with the program, also when it is ended by force"
+ "notes": "Never writes over a file without asking"
 }

@@ -1,6 +1,6 @@
 {
  "name": "Menu maker",
- "version": "1.1",
+ "version": "1.2",
  "about": "Makes menus for new videos and arranges the cards",
- "notes": "Pages stay with their movie"
+ "notes": "More than 12 movies: a second page follows, so all can be reached"
 }

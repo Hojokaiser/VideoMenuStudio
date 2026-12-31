@@ -67,6 +67,9 @@ group :: proc(name: string) {
 }
 
 @(private = "file")
+BREAK :: " ↵ " // a line break, in a field of one line
+
+@(private = "file")
 typed :: proc(name, now: string, v: Rect) {
 	id := id_of(name)
 	if ui.focus == id {
@@ -101,7 +104,8 @@ take :: proc() {
 	if m == nil do return
 	b := button_by_id(m, pr.thing)
 	q, item := item_by_id(m, pr.thing)
-	s := strings.clone(pr.text)
+	s, own := strings.replace_all(pr.text, BREAK, "\n")
+	if !own do s = strings.clone(s)
 	n, number := strconv.parse_f64(strings.trim_right(strings.trim_space(s), " %s"))
 	v := f32(n)
 	switch pr.prop {
@@ -186,7 +190,7 @@ number :: proc(m: ^Menu, prop, name, info: string, now, step: f32, unit := "") {
 @(private = "file")
 words :: proc(prop, name, info, now: string) {
 	if v, seen := row(name, info); seen {
-		one, _ := strings.replace_all(now, "\n", " ", context.temp_allocator)
+		one, _ := strings.replace_all(now, "\n", BREAK, context.temp_allocator)
 		typed(prop, one, v)
 	}
 }
@@ -439,6 +443,7 @@ rows :: proc(p: ^Project, m: ^Menu, b: ^Button, q: Item, item, head: bool) {
 		}
 	case item:
 		q := q
+		q.raw = raw_copy(q.raw, true) // it is not the page's own yet
 		changed := false
 		group("Appearance")
 		#partial switch q.kind {
@@ -470,7 +475,6 @@ rows :: proc(p: ^Project, m: ^Menu, b: ^Button, q: Item, item, head: bool) {
 		group("Order")
 		front := action("p.front", "To the front", "In front of the other elements", "Do it")
 		back := action("p.back", "To the back", "Behind the other elements", "Do it")
-		q.raw = raw_copy(q.raw, true) // it is not the page's own yet
 		if moves(m, &q.raw, true) {
 			changed = true
 			play_start(m.id, false)

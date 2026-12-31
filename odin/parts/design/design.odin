@@ -234,7 +234,7 @@ type_into :: proc(m: ^Menu, id: string) {
 // A file from the desktop. False if this page has no use for it.
 design_drop :: proc(path: string, at: V2) -> bool {
 	m := menu_by_id(&app.p, app.sel)
-	if app.page != .Design || test.on || m == nil || !inside(ds.page, at) || (!is_image(path) && !is_clip(path)) do return false
+	if app.page != .Design || test.on || export_shown() || templates_shown() || dvd_shown() || m == nil || !inside(ds.page, at) || (!is_image(path) && !is_clip(path)) do return false
 	q := (at - ds.at) / ds.k
 	#reverse for t in things(m) do if inside(t.r, q) {
 		if i, ok := item_by_id(m, t.id); ok && i.path == "" && (i.kind == .Image || i.kind == .Clip) { // it was waiting for a file
@@ -449,7 +449,7 @@ design_page :: proc(area: Rect) {
 		t, chosen = thing(m, app.button)
 	}
 	if ds.tool != "" && ui.focus == 0 && key(sdl.K_ESCAPE) do ds.tool = ""
-	else if ui.focus == 0 && keys(m, t, chosen) do t, chosen = thing(m, app.button)
+	else if ui.focus == 0 && ui.list == 0 && !backgrounds_shown() && keys(m, t, chosen) do t, chosen = thing(m, app.button)
 
 	// ---------------- drawing
 	shade(page, 0)
@@ -582,7 +582,7 @@ curve :: proc(a, b: V2, c: Color) {
 resize :: proc(m: ^Menu, t: Thing, d: V2, snap: bool) {
 	r, g := ds.was, ds.grip
 	lo, hi := V2{r.x, r.y}, V2{r.x + r.w, r.y + r.h}
-	least := V2{40, 24}
+	least := V2{min(40, r.w), min(24, r.h)}
 	edge :: proc(v, low, high: f32, snap: bool) -> f32 {
 		v := snap_to(v, design.step / 2) if snap else v
 		return clamp(v, low, high)
@@ -647,20 +647,29 @@ keys :: proc(m: ^Menu, t: Thing, chosen: bool) -> bool {
 	}
 	d := V2{f32(int(key(sdl.K_RIGHT)) - int(key(sdl.K_LEFT))), f32(int(key(sdl.K_DOWN)) - int(key(sdl.K_UP)))}
 	if d == {} do return false
-	remember()
+	@(static) last: struct {thing: u64, steps: int, at: u64} // a held key is one step for undo
+	if last.thing != id_of(t.id) || last.steps != len(app.undo) || sdl.GetTicks() - last.at > 1000 do remember()
+	last = {id_of(t.id), len(app.undo), sdl.GetTicks()}
 	d *= 8 if ui.shift else 1
 	put_rect(m, t, {clamp(t.r.x + d.x, 0, PAGE_W - t.r.w), clamp(t.r.y + d.y, 0, PAGE_H - t.r.h), t.r.w, t.r.h})
 	return true
 }
 
+// Undo gives back the memory of old projects, so what was copied needs its own texts.
+@(private = "file")
+kept_copy :: proc(o: json.Object) -> json.Object {
+	copy, _ := json.clone_value(o).(json.Object)
+	return copy
+}
 @(private = "file")
 copy_thing :: proc(m: ^Menu, t: Thing) {
 	if b := button_by_id(m, t.id); b != nil {
 		ds.kept, ds.button = .Button, b^
-		ds.button.raw = raw_copy(b.raw, false)
+		ds.button.raw = kept_copy(b.raw)
+		ds.button.label, ds.button.thumb, ds.button.target.id = strings.clone(b.label), strings.clone(b.thumb), strings.clone(b.target.id)
 	} else if q, ok := item_by_id(m, t.id); ok {
 		ds.kept, ds.item = .Item, q
-		ds.item.raw = raw_copy(q.raw, false)
+		ds.item.raw = kept_copy(q.raw)
 		ds.item.text, ds.item.path, ds.item.color, ds.item.align = strings.clone(q.text), strings.clone(q.path), strings.clone(q.color), strings.clone(q.align)
 	}
 }
@@ -679,7 +688,7 @@ paste :: proc(m: ^Menu) { // a little beside the original
 		b := &ds.button
 		beside(&b.x, &b.y, b.w, b.h)
 		q := b^
-		q.id, q.label, q.raw = new_id(), strings.clone(b.label), raw_copy(b.raw, false)
+		q.id, q.label, q.raw = new_id(), strings.clone(b.label), kept_copy(b.raw)
 		append(&m.buttons, q)
 		app.button = q.id
 	} else {

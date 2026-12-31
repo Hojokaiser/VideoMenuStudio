@@ -1,8 +1,8 @@
 {
  "name": "MKV maker",
- "version": "1.4",
+ "version": "1.5",
  "about": "Writes the menu and the films as MKV files",
- "notes": "Menus name your films, but no longer your folders",
+ "notes": "Still menu pages are made much faster, and more kinds of films work",
  "kind": "maker",
  "of": "format-mkv"
 }

@@ -78,6 +78,11 @@ move :: proc(to: int) {
 
 // Handles typing for the text being edited. Called once a frame before anything is drawn.
 edit_keys :: proc() {
+	@(static) save_now: bool // one picture later, when the text is in its place
+	if save_now {
+		save_now = false
+		save()
+	}
 	if ui.focus == 0 do return
 	if ui.pressed && !inside(ui.field, ui.mouse) {
 		edit_end(true)
@@ -88,6 +93,9 @@ edit_keys :: proc() {
 	case several && (k == sdl.K_RETURN || k == sdl.K_KP_ENTER): replace_marked("\n")
 	case k == sdl.K_RETURN || k == sdl.K_KP_ENTER || k == sdl.K_TAB: edit_end(true)
 	case k == sdl.K_ESCAPE: edit_end(false)
+	case ui.ctrl && k == sdl.K_S:
+		edit_end(true)
+		save_now, ui.again = true, true
 	case ui.ctrl && k == sdl.K_A: ui.mark, ui.caret = 0, len(ui.buf)
 	case ui.ctrl && (k == sdl.K_C || k == sdl.K_X):
 		if marked != "" do sdl.SetClipboardText(strings.clone_to_cstring(marked, context.temp_allocator))

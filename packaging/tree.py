@@ -1,58 +1,66 @@
-"""Puts Python, GTK and FFmpeg together for a package and leaves out what the app never loads.
+"""Puts Python, Pillow and FFmpeg together for a package, with only what the program loads of them.
 
-  tree.py linux|windows <parts folder> <new folder> [--no-gtk | --ffmpeg]
-
-  --no-gtk: only Python, Pillow and FFmpeg, for the Odin edition; --ffmpeg: FFmpeg alone, for its own update
+  tree.py linux|windows <parts folder> <FFmpeg folder, made by ffmpeg/build.sh> <new folder>
+  tree.py pillow <parts folder> <new folder>      Pillow alone, for the Flatpak: Python and FFmpeg are in its runtime
 """
 import concurrent.futures as cf
-import glob, io, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
+import glob, io, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
 
-KIND, PARTS, OUT = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
-WIN = KIND == "windows"
 PY = "python3.14"
-ALONE = "--ffmpeg" in sys.argv
-LEAN = ALONE or "--no-gtk" in sys.argv
-# what the program uses through GObject introspection, with everything those need
-TYPELIBS = """Adw-1 Gtk-4.0 Gdk-4.0 GdkPixbuf-2.0 Gsk-4.0 Graphene-1.0 Pango-1.0 PangoCairo-1.0 HarfBuzz-0.0 freetype2-2.0
-cairo-1.0 GLib-2.0 GLibUnix-2.0 GLibWin32-2.0 GObject-2.0 Gio-2.0 GioUnix-2.0 GioWin32-2.0 GModule-2.0 GIRepository-3.0 GIRepository-2.0
-GdkWayland-4.0 GdkX11-4.0 GdkWin32-4.0 xlib-2.0 AppStream-1.0""".split()
-if LEAN:
-    TYPELIBS = []
-# graphics drivers must come from the PC itself
-SYSTEM = re.compile(r"^lib(GL|EGL|GLX|GLdispatch|OpenGL|GLESv\d|drm|gbm|c|m|dl|pthread|rt|util|resolv|anl)\.so|^ld-linux")
-JUNK = ("test", "tests", "idlelib", "turtledemo", "tkinter", "ensurepip", "venv", "pydoc_data", "lib2to3", "config-*", "__pycache__",
-        "_pyrepl", "unittest")
+# the packages of conda-forge and MSYS2 that something here is taken from
+LINUX = """python pillow libffi libzlib libmpdec libuuid libtiff libjpeg-turbo openjpeg libwebp-base libfreetype libfreetype6 libpng libxcb
+xorg-libxau xorg-libxdmcp libdeflate lerc liblzma zstd zlib-ng libbrotlicommon libbrotlidec libstdcxx libgcc""".split()
+WINDOWS = """python python-pillow libffi zlib mpdecimal libtiff libjpeg-turbo openjpeg2 libwebp freetype libpng libdeflate lerc xz zstd jbigkit brotli bzip2
+libraqm harfbuzz graphite2 fribidi glib2 pcre2 gettext-runtime libiconv libimagequant libgcc libstdc++ libwinpthread""".split()
+# Python's own library: what the engine imports, and what that imports. A module that is not here cannot be used in the engine.
+MODULES = """__future__ _collections_abc _colorize _opcode_metadata _py_warnings _sitebuiltins _strptime _weakrefset abc annotationlib ast base64 bisect calendar
+codecs codeop contextlib copy copyreg dataclasses datetime decimal dis enum fnmatch fractions functools genericpath glob hashlib heapq hmac inspect io ipaddress
+keyword linecache locale mimetypes ntpath numbers opcode operator os platform posixpath queue quopri random reprlib runpy secrets selectors shutil signal site
+socket socketserver stat stringprep struct subprocess tempfile textwrap threading token tokenize traceback types typing uuid warnings weakref zipimport
+collections/ concurrent/__init__ concurrent/futures/__init__ concurrent/futures/_base concurrent/futures/thread ctypes/__init__ ctypes/_endian ctypes/wintypes
+email/ html/ http/__init__ http/client http/server importlib/ json/ logging/__init__ pathlib/ re/ string/ sysconfig/__init__ urllib/__init__ urllib/parse zipfile/
+encodings/__init__ encodings/aliases encodings/ascii encodings/charmap encodings/cp1252 encodings/cp437 encodings/idna encodings/latin_1 encodings/mbcs encodings/oem
+encodings/punycode encodings/raw_unicode_escape encodings/unicode_escape encodings/utf_8 encodings/utf_8_sig encodings/utf_16 encodings/utf_16_be encodings/utf_16_le encodings/_win_cp_codecs""".split()
+NO_MODULES = re.compile(r"importlib/(resources|metadata)/|zipfile/__main__|json/tool|email/(mime/|contentmanager|policy|generator|headerregistry|_header_value_parser)")
+NATIVE = """_bisect _blake2 _ctypes _datetime _decimal _hmac _heapq _json _md5 _opcode _posixsubprocess _queue _random _sha1 _sha2 _sha3 _socket _struct _uuid
+array binascii fcntl grp math select unicodedata zlib _winapi msvcrt""".split()
+PILLOW = """__init__ _binary _deprecate _typing _util _version features BmpImagePlugin ExifTags GifImagePlugin GimpGradientFile GimpPaletteFile Image ImageChops ImageColor
+ImageDraw ImageFile ImageFilter ImageFont ImageMode ImageOps ImagePalette ImageSequence ImageText JpegImagePlugin JpegPresets MpoImagePlugin PaletteFile
+PngImagePlugin PpmImagePlugin TiffImagePlugin TiffTags WebPImagePlugin _imaging _imagingft _webp""".split()
+# these must come from the PC itself
+WINDOWS_OWN = re.compile(r"(?i)(advapi32|bcrypt|bcryptprimitives|comdlg32|crypt32|dwrite|gdi32|imm32|iphlpapi|kernel32|msvcrt|ntdll|ole32|oleaut32|rpcrt4|setupapi|shell32|shlwapi|"
+                         r"user32|userenv|usp10|version|winmm|ws2_32|dnsapi|secur32|mfplat|dbghelp|pathcch|propsys|windowscodecs)\.dll$")
+SYSTEM = re.compile(r"^lib(c|m|dl|pthread|rt|util|resolv|anl)\.so|^ld-linux")
 
 
-def unpack(to):
-    skip = [f"--exclude={x}" for x in ("*/include/*", "include/*", "*.a", "*/share/doc/*", "share/doc/*", "*/share/man/*", "share/man/*", "*.gir",
-                                       "*/share/locale/*", "share/locale/*", "*/examples/*", ".*")]
+def unpack(kind, parts, tmp):
+    """Each package in a folder of its own, so that its licence can be found again."""
+    skip = [f"--exclude={x}" for x in ("*/include/*", "include/*", "*.a", "*/share/doc/*", "share/doc/*", "*/share/man/*", "share/man/*", "*/test/*", ".*")]
 
-    def one(f):
-        if f.endswith(".conda"):
-            z = zipfile.ZipFile(f)
-            name = os.path.basename(f)[:-6]
-            for part, where in ((f"pkg-{name}.tar.zst", to), (f"info-{name}.tar.zst", to / "conda-info" / name)):
-                where.mkdir(parents=True, exist_ok=True)
-                subprocess.run(["tar", "--zstd", "-xf", "-", "-C", where, *skip], input=z.read(part), check=True)
+    def one(name):
+        to = tmp / name
+        to.mkdir()
+        if kind == "windows":
+            f = [x for x in glob.glob(f"{parts}/msys/mingw-w64-ucrt-x86_64-{name}-*.zst") if re.match(r"\d", x.split(f"-{name}-", 1)[1])]
         else:
-            subprocess.run(["tar", "--zstd", "-xf", f, "-C", to, *skip], check=True)
+            f = [x for x in glob.glob(f"{parts}/conda/{name}-*.conda") if os.path.basename(x).rsplit("-", 2)[0] == name]
+        if len(f) != 1:
+            sys.exit(f"error: {len(f)} packages named {name} in {parts}")
+        if kind == "windows":
+            subprocess.run(["tar", "--zstd", "-xf", f[0], "-C", to, "--strip-components=1", *skip], check=True)
+        else:
+            z, base = zipfile.ZipFile(f[0]), os.path.basename(f[0])[:-6]
+            for part in (f"pkg-{base}.tar.zst", f"info-{base}.tar.zst"):
+                subprocess.run(["tar", "--zstd", "-xf", "-", "-C", to, *skip], input=z.read(part), check=True)
+        return to
     with cf.ThreadPoolExecutor(4) as ex:
-        list(ex.map(one, sorted(glob.glob(f"{PARTS}/{'msys/*.zst' if WIN else 'conda/*.conda'}"))))
-    if not WIN and not LEAN:   # conda-forge's GTK comes without icons; these are the same files
-        subprocess.run(["tar", "--zstd", "-xf", glob.glob(f"{PARTS}/msys/*-adwaita-icon-theme-[0-9]*.zst")[0], "-C", to, "--strip-components=1",
-                        "ucrt64/share/icons"], check=True)
-        subprocess.run(["tar", "--zstd", "-xf", glob.glob(f"{PARTS}/msys/*-hicolor-icon-theme-*.zst")[0], "-C", to, "--strip-components=1",
-                        "ucrt64/share/icons"], check=True)
-    return to / "ucrt64" if WIN else to
+        return list(ex.map(one, WINDOWS if kind == "windows" else LINUX))
 
 
-def needed(f):
-    if WIN:
-        out = subprocess.run(["objdump", "-p", f], capture_output=True, text=True, errors="replace").stdout
-        return re.findall(r"DLL Name: (\S+)", out)
-    out = subprocess.run(["readelf", "-d", f], capture_output=True, text=True, errors="replace").stdout
-    return re.findall(r"\(NEEDED\).*\[(.+)\]", out)
+def needed(f, windows):
+    if windows:
+        return re.findall(r"DLL Name: (\S+)", subprocess.run(["objdump", "-p", f], capture_output=True, text=True, errors="replace").stdout)
+    return re.findall(r"\(NEEDED\).*\[(.+)\]", subprocess.run(["readelf", "-d", f], capture_output=True, text=True, errors="replace").stdout)
 
 
 def copy(a, b):
@@ -60,101 +68,109 @@ def copy(a, b):
     shutil.copy2(a, b)
 
 
-def tree(src, rel, ignore=None):
-    if (src / rel).is_dir():
-        shutil.copytree(src / rel, OUT / rel, ignore=ignore, dirs_exist_ok=True)
+def native(name, words):
+    return name.split(".")[0] in words and name.endswith((".so", ".pyd"))
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    src = unpack(pathlib.Path(tmp))
-    libdir = "bin" if WIN else "lib"
-    find = {p.name.lower() if WIN else p.name: p for p in (src / libdir).iterdir() if ".dll" in p.name.lower() or ".so" in p.name}
-    if not WIN:
-        find |= {p.name: p for p in (src / "lib/pulseaudio").glob("*.so*")}
-    OUT.mkdir(parents=True)
-    if not ALONE:
-        tree(src, f"lib/{PY}", shutil.ignore_patterns(*JUNK))
-        for x in (OUT / "lib" / PY / "site-packages").iterdir():
-            if x.name not in (("PIL",) if LEAN else ("gi", "PIL", "cairo")) and not x.name.lower().startswith("pillow" if LEAN else ("pygobject", "pillow")):
-                shutil.rmtree(x) if x.is_dir() else x.unlink()
-        for x in ["_tkinter", "_test", "_ctypes_test", "_curses", "readline", "xx"]:
-            for f in glob.glob(str(OUT / "lib" / PY / "lib-dynload" / (x + "*"))):
-                os.remove(f)
-        for f in glob.glob(str(OUT / "lib" / PY / "site-packages/PIL/_imagingtk*")) + glob.glob(str(OUT / "lib" / PY / "site-packages/PIL/_avif*")):
-            os.remove(f)
-    exes = ["python.exe", "pythonw.exe", "ffmpeg.exe", "ffprobe.exe"] if WIN else [PY, "ffmpeg", "ffprobe"]
-    if ALONE:
-        exes = [x for x in exes if x.startswith("ff")]
-    if WIN and not LEAN:       # opens web pages and files for GLib
-        exes += [p.name for p in (src / "bin").glob("gspawn-win64-helper*.exe")]
-    for x in exes:
-        copy(src / "bin" / x, OUT / "bin" / x)
-    start = []
-    for t in TYPELIBS:
-        f = src / "lib/girepository-1.0" / (t + ".typelib")
-        if f.exists():
-            copy(f, OUT / "lib/girepository-1.0" / f.name)
-            # the names of the libraries a typelib opens are stored in it as plain text
-            for n in re.findall(rb"[\w.+-]+\.dll|lib[\w.+-]+\.so[.\d]*", f.read_bytes()):
-                start.append(n.decode())
-    if not LEAN:
-        tree(src, "lib/gdk-pixbuf-2.0/2.10.0/loaders", shutil.ignore_patterns("*.a"))
+def python_files(lib, out):
+    """Compiled modules only: Python starts faster and the source is not needed."""
+    left = set(MODULES)
+    for f in sorted(lib.rglob("*.py")):
+        rel = f.relative_to(lib).as_posix()[:-3]
+        hit = next((m for m in (rel, *(rel[:i + 1] for i, c in enumerate(rel) if c == "/")) if m in MODULES), None)
+        if hit and not NO_MODULES.match(rel):
+            left.discard(hit)
+            copy(f, out / (rel + ".py"))
+    if left:
+        sys.exit(f"error: Python has no {', '.join(sorted(left))}")
 
-    # every library that something here needs, and what those need
-    todo = [p for p in OUT.rglob("*") if p.is_file() and (p.suffix.lower() in (".dll", ".pyd", ".exe") or ".so" in p.name or p.parent.name == "bin")]
-    have, missing = set(), {}
-    want = [(n, "typelib") for n in start]
-    while todo or want:
-        with cf.ThreadPoolExecutor(8) as ex:
-            for f, names in zip(todo, ex.map(needed, todo)):
-                want += [(n, f.name) for n in names]
-        todo = []
-        for n, by in want:
-            key = n.lower() if WIN else n
-            if key in have or not WIN and SYSTEM.match(n):
-                continue
-            have.add(key)
-            if key in find:
-                to = OUT / find[key].parent.relative_to(src) / n
-                if not to.exists():
-                    copy(find[key].resolve(), to)
+
+def compiled(folder, shown):
+    """foo.py becomes foo.pyc beside it. The paths inside name no folder of this PC."""
+    subprocess.run([PY, "-m", "compileall", "-q", "-b", "-j4", "--invalidation-mode", "unchecked-hash", "-s", folder, "-p", shown, folder], check=True)
+    for f in folder.rglob("*.py"):
+        f.unlink()
+
+
+def tree(kind, parts, ffmpeg, out):
+    win = kind == "windows"
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        src = unpack(kind, parts, pathlib.Path(tmp))
+        libdir = "bin" if win else "lib"
+        key = str.lower if win else str
+        find = {key(p.name): p for d in src for p in (d / libdir).glob("*") if ".dll" in p.name.lower() or ".so" in p.name}
+        shutil.copytree(ffmpeg, out)
+        lib, py = out / "lib" / PY, src[0] / "lib" / PY
+        python_files(py, lib)
+        for f in (py / "lib-dynload").iterdir():
+            if native(f.name, NATIVE):
+                copy(f, lib / "lib-dynload" / f.name)
+        for f in (src[1] / "lib" / PY / "site-packages/PIL").iterdir():
+            if f.suffix == ".py" and f.stem in PILLOW or native(f.name, PILLOW):
+                copy(f, lib / "site-packages/PIL" / f.name)
+        copy(src[0] / "bin" / ("python.exe" if win else PY), out / "bin" / ("python.exe" if win else PY))
+        # every library that something here needs, and what those need
+        todo = [p for p in out.rglob("*") if p.is_file() and (p.suffix.lower() in (".dll", ".pyd", ".exe") or ".so" in p.name or p.parent.name == "bin")]
+        have, missing, used = {key(p.name) for p in todo}, {}, {src[0], src[1]}
+        while todo:
+            f = todo.pop()
+            for n in needed(f, win):
+                k = key(n)
+                if k in have or not win and SYSTEM.match(n):
+                    continue
+                have.add(k)
+                if k in find:
+                    to = out / libdir / n
+                    copy(find[k].resolve(), to)
+                    used.add(next(d for d in src if d in find[k].parents))
                     todo.append(to)
-            else:
-                missing[n] = by
-        want = []
-    if WIN:       # the rest is part of Windows
-        missing = {n: b for n, b in missing.items() if not re.match(r"(?i)api-ms-|ext-ms-", n)}
-    print("from the system:", ", ".join(f"{n} ({b})" for n, b in sorted(missing.items())) or "nothing")
+                elif not re.match(r"(?i)api-ms-|ext-ms-", n):
+                    missing[n] = f.name
+        print("from the system:", ", ".join(f"{n} ({b})" for n, b in sorted(missing.items())) or "nothing")
+        lost = [n for n in missing if not win or not WINDOWS_OWN.match(n)]
+        if lost:
+            sys.exit(f"error: missing: {', '.join(lost)}; add the package to {'WINDOWS' if win else 'LINUX'}")
+        for d in used:
+            for x in ("share/licenses", "info/licenses"):
+                if (d / x).is_dir():
+                    shutil.copytree(d / x, out / "share/licenses" / ("" if win else d.name), dirs_exist_ok=True)
+        unused = [d.name for d in src if d not in used]
+        if unused:
+            print("nothing was taken from:", *unused)
+        if not win:
+            for f in out.rglob("*"):
+                if f.is_file() and (".so" in f.name or f.parent.name == "bin"):
+                    os.chmod(f, 0o755)
+                    subprocess.run(["strip", "--strip-unneeded", f], stderr=subprocess.DEVNULL)
+        compiled(lib, f"/{PY}")
+    size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
+    big = sorted(((round(p.stat().st_size / 1048576, 1), p.name) for p in out.rglob("*") if p.is_file()), reverse=True)[:12]
+    print(f"{kind}: {size / 1048576:.1f} MB,", big)
 
-    if not LEAN:
-        tree(src, "share/glib-2.0/schemas")
-        subprocess.run(["glib-compile-schemas", OUT / "share/glib-2.0/schemas"], check=True)
-        for x in ("share/icons/Adwaita/symbolic", "share/icons/Adwaita/scalable", "share/gtk-4.0/emoji", "share/fontconfig", "share/libadwaita-1", "share/mime",
-                  "etc/fonts", "share/xml/iso-codes") + (() if WIN else ("share/X11/xkb", "share/X11/locale")):
-            if x != "share/xml/iso-codes":
-                tree(src, x)
-        copy(src / "share/icons/Adwaita/index.theme", OUT / "share/icons/Adwaita/index.theme")
-        copy(src / "share/icons/hicolor/index.theme", OUT / "share/icons/hicolor/index.theme")
-        # web certificates; the Windows part only makes its list while installing, so both use this one
-        ca = glob.glob(f"{PARTS}/conda/ca-certificates-*.conda")[0]
-        raw = subprocess.run(["tar", "--zstd", "-xOf", "-", "--wildcards", "*ssl/cacert.pem"], capture_output=True, check=True,
-                             input=zipfile.ZipFile(ca).read(f"pkg-{os.path.basename(ca)[:-6]}.tar.zst")).stdout
-        if raw.count(b"BEGIN CERTIFICATE") < 50:
-            sys.exit("error: no web certificates")
-        (OUT / "etc/ssl").mkdir(parents=True, exist_ok=True)
-        (OUT / "etc/ssl/cert.pem").write_bytes(raw)
-    # licences of everything that was unpacked
-    if WIN:
-        tree(src, "share/licenses")
+
+def pillow(parts, out):
+    """The files of Pillow's own package, without what the program never uses, such as AVIF pictures."""
+    z = zipfile.ZipFile(glob.glob(f"{parts}/pypi/pillow-*.whl")[0])
+    z.extractall(out)
+    pil = out / "PIL"
+    for f in list(pil.iterdir()):
+        if f.is_file() and not (f.suffix == ".py" and f.stem in PILLOW or native(f.name, PILLOW)):
+            f.unlink()
+    libs = out / "pillow.libs"
+    keep, todo = set(), list(pil.glob("*.so"))
+    while todo:
+        for n in needed(todo.pop(), False):
+            if (libs / n).exists() and n not in keep:
+                keep.add(n)
+                todo.append(libs / n)
+    for f in list(libs.iterdir()):
+        if f.name not in keep:
+            f.unlink()
+    print(f"pillow: {sum(p.stat().st_size for p in out.rglob('*') if p.is_file()) / 1048576:.1f} MB")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "pillow":
+        pillow(sys.argv[2], pathlib.Path(sys.argv[3]))
     else:
-        for d in (src / "conda-info").iterdir():
-            if (d / "info/licenses").is_dir():
-                shutil.copytree(d / "info/licenses", OUT / "share/licenses" / d.name, dirs_exist_ok=True)
-        for f in [*OUT.glob("lib/*.so*"), *OUT.glob("bin/*")]:
-            os.chmod(f, 0o755)
-            subprocess.run(["strip", "--strip-unneeded", f], stderr=subprocess.DEVNULL)
-    if not ALONE:
-        subprocess.run([PY, "-m", "compileall", "-q", "-j4", "--invalidation-mode", "unchecked-hash", "-s", OUT, "-p", "/", OUT / "lib" / PY], check=True)
-    size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
-    big = sorted(((p.stat().st_size >> 20, p.name) for p in OUT.rglob("*") if p.is_file()), reverse=True)[:12]
-    print(f"{KIND}: {size >> 20} MB,", big)
+        tree(sys.argv[1], sys.argv[2], sys.argv[3], pathlib.Path(sys.argv[4]).resolve())

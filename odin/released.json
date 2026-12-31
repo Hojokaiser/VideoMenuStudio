@@ -1,91 +1,91 @@
 {
  "components": {
-  "version": "1.2",
-  "content": "7a3048ef66d2a570fcf7b847a5b3e5f937420e7a9174b47344ebc7115c00f5a1"
+  "version": "1.3",
+  "content": "da276a1d117b9f63429dbd6ecffc8029afc7b2fb09f231518558771c45e9f778"
  },
  "controls": {
-  "version": "1.2",
-  "content": "1049a15b5bd9358b2bb8ec2be793b1cff1da731767d323341179c89eb51d4965"
+  "version": "1.3",
+  "content": "ce1b0495a72cfa9b212f5707e3342ea49349a3ec5706945aad90164dfad72551"
  },
  "design": {
-  "version": "1.4",
-  "content": "11b0b6d311694ebd1528ea098bb09737c0cb724a2ae9e8242376bf908479bf29"
+  "version": "1.5",
+  "content": "7ec6598e09d9665fd169c355693abca27d81c772e30ab2246292e39e611a93af"
  },
  "drawing": {
-  "version": "1.2",
-  "content": "752f98b90d2d4e6903f0fd887658c6e303e12f395e9b1316fa5ecfcaf638010a"
+  "version": "1.3",
+  "content": "370f99202c7e42b05436bc72b6ffea7a9a3a43c1afaede0c850800d92c32529b"
  },
  "files": {
-  "version": "1.3",
-  "content": "bfd5799895eb9c925ef27fc412a954ed53a415d6c884e8be135e049527696cc4"
+  "version": "1.4",
+  "content": "e9903720005355b6d7176367e37cf2ba325768ca6c6769c6b579015740b5bd50"
  },
  "flow": {
-  "version": "1.2",
-  "content": "215321158b74ee690ba7a58aeab124d6a855327ee4d0c5287df8c3b04e8b7925"
+  "version": "1.3",
+  "content": "59a4dce92b506b6d152a604399e9c9430f16d0531c7f57882d37c1e01288ef3d"
  },
  "look": {
   "version": "1.3",
   "content": "5d1611ef15f6397ecf343b9b05ddae7694216c41eceeb513f87b1fa8ac679509"
  },
  "maker": {
-  "version": "1.1",
-  "content": "ab4d8278d24d959d8787772767cb0b5e9efde00b52e85981e24e2e4c4d117e00"
+  "version": "1.2",
+  "content": "b4f5d8539a5c8fddeeca0235a72bc6210b3fdfac4fa756edaaece333594cf7b6"
  },
  "panel": {
-  "version": "1.4",
-  "content": "8746bf4651b97ecfa103d47bfc3804b8b2f61da64e3330277c05c01b1435a490"
+  "version": "1.5",
+  "content": "188e71da1d32dbd2be5ceb89f33ce35fc0d08283e96942d3deb59c396a2b7ca8"
  },
  "project": {
-  "version": "1.2",
-  "content": "fa6c63afb57ee6aed413fd4f7822ceb6dc47ca030277e1a831205017abca4233"
+  "version": "1.3",
+  "content": "be548bd5341afabb5a8993cf141a968ecb60d29c100d0eedc207e12c4641044a"
  },
  "reading": {
-  "version": "1.1",
-  "content": "872729d631f7897527967a22b6a08a94bd4306b29d09b4b32e546989d0c42c04"
+  "version": "1.2",
+  "content": "75572427a777831019539721dce8ae8f218f8c816f7d8a8d89c1c7145baf5557"
  },
  "test": {
   "version": "1.2",
   "content": "55a870b28d4c3f00e10dc2cc2680c1febd43fc329081c5520ca894e50d22626b"
  },
  "window": {
-  "version": "1.9",
-  "content": "d2fc479a3eb232d79e5d6f2c257022cd3a037bd9d61ba62ed67b5800bb059db0"
+  "version": "1.10",
+  "content": "d7fe1c9493fffe173b9bf75189dfd836603995aafe207ce9c8c82c525223f55b"
  },
  "templates": {
   "version": "1.3",
   "content": "2082c0308502e675275b1f247ec60b9be6d9ca1c469a7956fa544629881d2eb4"
  },
  "elements": {
-  "version": "1.2",
-  "content": "d67e5fec9a559de8a3cb853c18bffc75783148f444e3d6aa2e2c40726f64d446"
+  "version": "1.3",
+  "content": "dfec8869d6e93edd98fe38ad80b968c0b0d6f0cb9f284158cc51cef6222003cb"
  },
  "export": {
-  "version": "1.5",
-  "content": "02d07b04822d2eebbeba3dff7bad333712d03074bb22f7b05ab2349eece7a4b5"
+  "version": "1.6",
+  "content": "ad657b5a1e66612bb0d98b7c5af9ecffa91145b0f2103c69e6ea35f8377d5423"
  },
  "export-dvd": {
-  "version": "1.3",
-  "content": "ec7db07a748d3b3075cbb42c211f75794c2468cbf7ae7e621318077e17595674"
+  "version": "1.4",
+  "content": "3db84f44fb9ea84f58a88da694c2ad5b9213225d267686986b0352e7af514fec"
  },
  "export-mkv": {
-  "version": "1.4",
-  "content": "49237f7b01119ada7858af4370bf9c96000e7382f61df4db442c09656ef018ac"
+  "version": "1.5",
+  "content": "3d6cd9f265c00e7b3f79a6a3f4f71ba1f4ec421a8ad439d2df6352e24735fb3c"
  },
  "open-dvd": {
-  "version": "1.2",
-  "content": "5fe6f5e0738cef6ca7b2a3eb43ad42e979df6ab365621bf3be86b7c85b63f1c0"
+  "version": "1.3",
+  "content": "6efcdf92762d6ec2a56a38e0e7902be8333221df58bd7cce5f09c7e55f06effa"
  },
  "backgrounds": {
-  "version": "1.1",
-  "content": "703a50bb003f81b00bfee717829e5a64311c945ff3f2c8362c462eda5d22625c"
+  "version": "1.2",
+  "content": "06bf2ac26b8f397dd04bfdce905ed1477bc1e6820b68ca9dd8b9127ce2e137ac"
  },
  "flows": {
-  "version": "1.0",
-  "content": "26f786392875fb24dc59d8786063412968968ebb435e68f0befb7211c52e09f4"
+  "version": "1.1",
+  "content": "3d6632a0c4d5f96fec91455a7dc93a427b8d7238810498b81d76ad845a52ff38"
  },
  "properties": {
-  "version": "1.0",
-  "content": "8c251d07dedc8e74a47dc5b0375f717416bffcd8a5a51f57aac672c037cc14a3"
+  "version": "1.1",
+  "content": "0997f31b2a7363ac11dd12c053742603d7f84d7545bfa0b8491a26b9745b1012"
  },
  "toolbox": {
   "version": "1.0",
@@ -96,8 +96,8 @@
   "content": "87c622b191f47636e35aac1958da21fdfbb28d28525f36c6ad4faa39290042d6"
  },
  "player": {
-  "version": "1.0",
-  "content": "c4bb45cc50e0068da84509f68cb906d95a956c3404708c18a13bf6ef6a7ce895"
+  "version": "1.1",
+  "content": "30f3c7128ebbb4e688892df9d104de950a1fd723b85e91f866f5c39d007fe9cf"
  },
  "dvd-subtitles": {
   "version": "1.0",
@@ -116,11 +116,11 @@
   "content": "95569dc4c6a088ac8354cc125994c793a4294ad7b2f55781754b1109e2978a0e"
  },
  "menu-video": {
-  "version": "1.0",
-  "content": "9d01c4521eb1553769cc50f57c089cfda41819fd399c965c403a4291f749ad82"
+  "version": "1.1",
+  "content": "be9333ca83f7e97651ecc27bc5771cd328bef5840daecb3e19f57341cb9606ce"
  },
  "(starter)": {
-  "version": "2026.12.31.07.02",
-  "content": "b08864ccce3a88ea41df0cc05cd53511191665981ee66ba30b4f1d12b31415a5"
+  "version": "2026.12.31.14.16",
+  "content": "210784b9613a60435d7ef54ce233cd006b003b95d632d0a61f112c5a538ec6e7"
  }
 }

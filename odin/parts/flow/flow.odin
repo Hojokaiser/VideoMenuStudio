@@ -124,7 +124,7 @@ tools :: proc(p: ^Project, id: string, q: Rect) {
 
 flow_page :: proc(r: Rect) {
 	p := &app.p
-	if ui.focus == 0 && !backgrounds_shown() && key(sdl.K_DELETE) {
+	if ui.focus == 0 && ui.list == 0 && !backgrounds_shown() && flow.drag == .None && key(sdl.K_DELETE) {
 		if band.id != "" && band.id == app.sel do flow_delete(p, band.id)
 		else do card_delete(p, app.sel)
 	}
@@ -242,9 +242,9 @@ flow_page :: proc(r: Rect) {
 				case menu_by_id(p, hover) != nil: to = to_menu(hover)
 				case hover != "": to = to_title(hover, max(0, chapter))
 				}
-				if to.kind != .None || flow.port.kind != .Start {
+				if q := target_of(p, flow.port); q != nil && (to.kind != .None || flow.port.kind != .Start) { // undo may have taken the button away
 					remember()
-					target_of(p, flow.port)^ = to
+					q^ = to
 				}
 			}
 		}

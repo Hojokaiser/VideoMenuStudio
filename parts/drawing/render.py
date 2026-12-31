@@ -2,6 +2,7 @@
 import atexit
 import functools
 import io
+import math
 import os
 import tempfile
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
@@ -26,12 +27,19 @@ def rgba(c, a=255):
 @functools.lru_cache(64)
 def picture(path, w, h, fit):
     im = Image.open(path)
+    if im.mode.startswith("I"):           # 16 bits of grey
+        im = im.convert("I").point(lambda v: v / 257).convert("L")
     im = ImageOps.exif_transpose(im).convert("RGB")
     return (ImageOps.fit if fit else ImageOps.contain)(im, (w, h), Image.LANCZOS)
 
 
 # ---------------------------------------------------------------- text, images, clips and shapes
 FPS = 25              # of the exported menu
+
+
+@functools.lru_cache(4096)
+def letter(f, c):
+    return f.getlength(c)
 
 
 def text_lines(s, f, w):
@@ -41,7 +49,7 @@ def text_lines(s, f, w):
         line = None
         for word in para.split(" "):
             longer = word if line is None else line + " " + word
-            if line is not None and line and f.getlength(longer) > w:
+            if line is not None and line and sum(letter(f, c) for c in longer) > w:
                 out.append(line)
                 line = word
             else:
@@ -61,15 +69,20 @@ def rounded(im, radius):
     return im
 
 
+TMP = None      # where an export puts its own files
+
+
 @functools.lru_cache(None)
 def film(path, start, length, w, h, count):
     """The first pictures of a clip, in a file: up to 8 seconds of them are too much for memory."""
-    fd, f = tempfile.mkstemp(prefix="menu-clip-")
+    fd, f = tempfile.mkstemp(prefix="menu-clip-", dir=TMP)
     os.close(fd)
     atexit.register(lambda: os.path.exists(f) and os.remove(f))
-    host.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", path, "-an", "-vf",
+    r = host.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", path, "-an", "-vf",
               f"fps={FPS},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},format=rgba",
               "-frames:v", str(count), "-f", "rawvideo", f])
+    if r.returncode:
+        raise OSError(f"The clip {os.path.basename(path)} could not be read: " + (r.stderr.strip().splitlines() or ["ffmpeg failed"])[-1])
     return f, os.path.getsize(f) // (w * h * 4)
 
 
@@ -90,10 +103,11 @@ def item(i, t=0, only_first=False):
     if kind == "shape":
         return rounded(Image.new("RGBA", (w, h), rgba(i["color"], round(255 * i.get("opacity", 1)))), radius), x, y
     if kind == "text":
-        size, pad = i["size"], 12
+        size = i["size"]
         f = font("Lato", bool(i.get("bold")), size * SS)
         lines = text_lines(i["text"], f, w * SS)
         high = size * 1.25
+        pad = 12 + max(0, math.ceil(max(map(f.getlength, lines)) / SS) - w)      # a long word sticks out of its box
         im = Image.new("RGBA", ((w + 2 * pad) * SS, round(high * len(lines) + 2 * pad) * SS))
         d = ImageDraw.Draw(im)
         for n, s in enumerate(lines):
@@ -167,7 +181,12 @@ def plain(menu):
     return col.resize((W, H)).convert("RGBA")
 
 
+def one_line(s):
+    return " ".join(s.split())
+
+
 def fit_text(d, text, fam, bold, size, maxw):
+    text = one_line(text)
     while size > 10 and d.textlength(text, font(fam, bold, size)) > maxw:
         size -= 2
     return font(fam, bold, size)
@@ -234,8 +253,8 @@ def overlay(menu, selected=None, only=None, area=None):
     if menu.get("heading") and not only:
         f = fit_text(d, menu["heading"], fam, True, menu.get("heading_size", 54) * SS, (W - 80) * SS)
         x, y = (W // 2 - ax) * SS, (menu.get("heading_y", 70) - ay) * SS
-        d.text((x + 3, y + 4), menu["heading"], font=f, fill=(0, 0, 0, 170), anchor="mm")
-        d.text((x, y), menu["heading"], font=f, fill=rgba(fg), anchor="mm")
+        d.text((x + 3, y + 4), one_line(menu["heading"]), font=f, fill=(0, 0, 0, 170), anchor="mm")
+        d.text((x, y), one_line(menu["heading"]), font=f, fill=rgba(fg), anchor="mm")
     for b in menu["buttons"]:
         if only is not None and b["id"] != only:
             continue
@@ -262,7 +281,7 @@ def overlay(menu, selected=None, only=None, area=None):
                                 outline=rgba(accent) if on else rgba(fg, 90),
                                 width=(5 if on else 1) * SS)
             f = fit_text(d, b["label"], fam, on, min(size, 20 * SS), x1 - x0)
-            d.text(((x0 + x1) / 2, y1 - cap / 2 + 2), b["label"], font=f,
+            d.text(((x0 + x1) / 2, y1 - cap / 2 + 2), one_line(b["label"]), font=f,
                    fill=rgba(accent if on else fg), anchor="mm")
         else:
             d.rounded_rectangle((x0, y0, x1, y1), rad,
@@ -270,7 +289,7 @@ def overlay(menu, selected=None, only=None, area=None):
                                 outline=rgba(accent) if on else rgba(fg, 70), width=2 * SS)
             f = fit_text(d, b["label"], fam, True, size, x1 - x0 - 24 * SS)
             lum = sum(k * v for k, v in zip((.3, .59, .11), rgba(accent)))
-            d.text(((x0 + x1) / 2, (y0 + y1) / 2), b["label"], font=f,
+            d.text(((x0 + x1) / 2, (y0 + y1) / 2), one_line(b["label"]), font=f,
                    fill=((20, 20, 20, 255) if lum > 120 else (255, 255, 255, 255)) if on else rgba(fg),
                    anchor="mm")
     im = im.resize((aw, ah), Image.LANCZOS)

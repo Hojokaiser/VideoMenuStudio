@@ -109,6 +109,7 @@ unpack :: proc(path: string) -> (lib, problem: string) {
 	if deflate.decompress_zlib(&out, data[at + 1:], p.size) != nil do return "", BROKEN
 	if len(out) != p.size || sum(out[:]) != p.sha256 do return "", BROKEN
 	lib = fmt.aprintf("%s/parts/%s-%s%s", host.data_dir, p.id, p.version, EXT)
+	if old, e := os.read_entire_file_from_path(lib, context.temp_allocator); e == nil && sum(old) == p.sha256 do return lib, "" // Windows cannot replace one that was in use
 	tmp := strings.concatenate({lib, ".tmp"}, context.temp_allocator)
 	if os.write_entire_file(tmp, out[:]) != nil || os.rename(tmp, lib) != nil do return "", "The part could not be saved. Is the disk full?"
 	return lib, ""
@@ -116,6 +117,10 @@ unpack :: proc(path: string) -> (lib, problem: string) {
 
 // Adds part files together and uses them at once.
 install_parts :: proc(paths: []string) {
+	if export_busy() || dvd_busy() {
+		say("Parts can be added when the export or disc copy is finished.")
+		return
+	}
 	libs := make([dynamic]string, context.temp_allocator)
 	problem := ""
 	for p in paths {
@@ -152,14 +157,14 @@ allowed :: proc(url: string) -> bool {
 }
 @(private = "file")
 fetch :: proc(url, to: string, seconds := "60", most := "67108864") -> bool {
-	st, _, _, err := os.process_exec({command = {"curl", "-sSfL", "--proto-redir", "=https", "--max-time", seconds, "--max-filesize", most, "-A", "part-update", "-o", to, "--", url}}, context.temp_allocator)
-	return err == nil && st.exit_code == 0
+	_, code := run_text({"curl", "-sSfL", "--proto-redir", "=https", "--max-time", seconds, "--max-filesize", most, "-A", "part-update", "-o", to, "--", url})
+	return code == 0
 }
 @(private = "file")
-finish :: proc(message: string, offers: []Offer = nil, files: []string = nil) {
+finish :: proc(message: string, offers: []Offer = nil, files: []string = nil, keep := false) {
 	sync.lock(&state.lock)
 	state.busy, state.message = false, strings.clone(message)
-	if files == nil do state.offers = offers
+	if files == nil && !keep do state.offers = offers
 	state.files = files
 	sync.unlock(&state.lock)
 	wake()
@@ -223,7 +228,7 @@ update :: proc(only: string) {
 		for o in state.offers {
 			if state.only != "" && !together(o, state.only) do continue
 			if !safe(strings.trim_suffix(o.file, ".vmspart"), "abcdefghijklmnopqrstuvwxyz0123456789-.") {
-				finish("The update list is damaged.")
+				finish("The update list is damaged.", keep = true)
 				return
 			}
 			to := strings.clone(in_data(o.file))
@@ -231,7 +236,7 @@ update :: proc(only: string) {
 			data, _ := os.read_entire_file_from_path(to, context.temp_allocator)
 			if !ok || sum(data) != o.sha256 {
 				_ = os.remove(to)
-				finish(fmt.tprintf("The download of “%s” is incomplete or was changed. Nothing was installed.", o.name))
+				finish(fmt.tprintf("The download of “%s” is incomplete or was changed. Nothing was installed.", o.name), keep = true)
 				return
 			}
 			append(&files, to)
@@ -245,11 +250,6 @@ components_poll :: proc() {
 	sync.lock(&state.lock)
 	message, files := state.message, state.files
 	state.message, state.files = "", nil
-	if files != nil {
-		left := make([dynamic]Offer)
-		for o in state.offers do if state.only != "" && !together(o, state.only) do append(&left, o)
-		state.offers = left[:]
-	}
 	if state.found {
 		state.found = false
 		registry.ffmpeg, registry.ffmpeg_from, registry.encoders = state.version, state.from, state.encoders
@@ -271,6 +271,11 @@ components_poll :: proc() {
 	if files != nil {
 		install_parts(files)
 		for f in files do _ = os.remove(f)
+		sync.lock(&state.lock)
+		left := make([dynamic]Offer)
+		for o in state.offers do if installed(o.id) != o.version do append(&left, o) // what could not be added stays on offer
+		state.offers = left[:]
+		sync.unlock(&state.lock)
 	}
 }
 
@@ -339,13 +344,13 @@ number_of :: proc(s: string) -> string { // "n8.0.1-3ubuntu2" is 8.0.1
 // Asks FFmpeg for its version and what it can write.
 @(private = "file")
 ask_ffmpeg :: proc(program: string) -> (version, encoders: string, ok: bool) {
-	st, out, _, err := os.process_exec({command = {program, "-hide_banner", "-version"}}, context.temp_allocator)
-	words := strings.fields(string(out), context.temp_allocator)
-	if err != nil || st.exit_code != 0 || len(words) < 3 do return
-	_, list, _, bad := os.process_exec({command = {program, "-hide_banner", "-encoders"}}, context.temp_allocator)
-	if bad != nil do return
+	out, code := run_text({program, "-hide_banner", "-version"})
+	words := strings.fields(out, context.temp_allocator)
+	if code != 0 || len(words) < 3 do return
+	list, bad := run_text({program, "-hide_banner", "-encoders"})
+	if bad != 0 do return
 	version = number_of(words[2])
-	return "999" if version == "" else version, string(list), true // a version without a number is a daily build
+	return "999" if version == "" else version, list, true // a version without a number is a daily build
 }
 
 @(private = "file")
@@ -405,12 +410,14 @@ get_ffmpeg :: proc() -> (problem: string) {
 	data, err := os.read_entire_file_from_path(zip, context.allocator)
 	defer delete(data)
 	if err != nil || sum(data) != o.sha256 do return "The download of FFmpeg is incomplete or was changed."
-	st, _, _, bad := os.process_exec({command = {python_program(), "-I", "-B", "-c", UNPACK, zip, dir}}, context.temp_allocator)
-	if bad != nil || st.exit_code != 0 do return "FFmpeg could not be unpacked. Is the disk full?"
+	if _, code := run_text({python_program(), "-I", "-B", "-X", "utf8", "-c", UNPACK, zip, dir}); code != 0 do return "FFmpeg could not be unpacked. Is the disk full?"
 	version, encoders, ok := ask_ffmpeg(fmt.tprintf("%s/bin/%s", dir, FFMPEG))
 	if !ok || version == "" do return "The new FFmpeg does not run on this PC."
 	for e in ([4]string{" libx264 ", " aac ", " mpeg2video ", " ac3 "}) do if !strings.contains(encoders, e) do return "The new FFmpeg lacks something this program needs."
 	if os.write_entire_file(in_data("tools/use.txt"), name) != nil do return "FFmpeg could not be saved. Is the disk full?"
+	if old, e := os.read_all_directory_by_path(in_data("tools"), context.temp_allocator); e == nil do for f in old { // earlier updates are not needed any more
+		if strings.has_prefix(f.name, "ffmpeg-") && f.name != name do _ = os.remove_all(f.fullpath)
+	}
 	return ""
 }
 @(private = "file")
@@ -509,7 +516,7 @@ components_page :: proc(area: Rect) {
 		size := 0
 		for o in state.offers do size += o.size
 		if len(state.offers) > 0 {
-			if button("c.get", fmt.tprintf("Update %d part%s, %s", len(state.offers), "" if len(state.offers) == 1 else "s", size_text(size)), {x + w - 380, y - 8, 222, 34}, true, !state.busy) do update_all()
+			if button("c.get", fmt.tprintf("Update %d part%s, %s", len(state.offers), "" if len(state.offers) == 1 else "s", size_text(size)), {x + w - 380, y - 8, 222, 34}, true, !state.busy && !export_busy() && !dvd_busy()) do update_all()
 		} else if button("c.check", "Working…" if state.busy else "Check for updates", {x + w - 318, y - 8, 160, 34}, enabled = !state.busy) do check_updates()
 	}
 	rows := rows_of()
@@ -556,14 +563,14 @@ components_page :: proc(area: Rect) {
 		if new != "" {
 			label := fmt.tprintf("Get %s", new)
 			if row.kind == .Tool do label = "Downloading…" if state.tool_busy else fmt.tprintf("%s · %d MB", new, (state.tool.size + (1 << 20) - 1) >> 20)
-			if button(fmt.tprintf("c.one.%s", row.id), label, b, true, !state.busy && !export_busy(), tip = "Downloads and uses only this one") {
+			if button(fmt.tprintf("c.one.%s", row.id), label, b, true, !state.busy && !export_busy() && !dvd_busy(), tip = "Downloads and uses only this one") {
 				if row.kind == .Tool do update_ffmpeg()
 				else do update(row.id)
 			}
 		} else if row.kind == .Part && row.added && !os.exists(fmt.tprintf("%s/parts/%s%s", host.app_dir, row.id, EXT)) {
 			text("New", {end - 16, mid}, 13.5, SOFT, align = .Right) // came as an update, so there is nothing to go back to
 		} else if row.added {
-			if button(fmt.tprintf("c.back.%s", row.id), "Go back", b, enabled = !state.busy && !export_busy(), tip = "Use the version that came with the program") {
+			if button(fmt.tprintf("c.back.%s", row.id), "Go back", b, enabled = !state.busy && !export_busy() && !dvd_busy(), tip = "Use the version that came with the program") {
 				if row.kind == .Tool do ffmpeg_back()
 				else {
 					backup()

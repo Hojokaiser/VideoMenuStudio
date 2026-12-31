@@ -1,6 +1,6 @@
 {
  "name": "Project file",
- "version": "1.2",
+ "version": "1.3",
  "about": "Opens and saves projects, finds problems",
- "notes": "Closed projects give their memory back"
+ "notes": "Damaged projects open"
 }

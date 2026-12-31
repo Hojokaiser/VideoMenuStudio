@@ -21,6 +21,7 @@ import re
 import shutil
 import struct
 import tempfile
+import time
 import uuid
 import zlib
 
@@ -102,9 +103,14 @@ def raw(size):
     return ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{size[0]}x{size[1]}", "-framerate", str(FPS)]
 
 
+# "none": a "%d" in the name of a folder is only a name
+ONE = ["-f", "image2", "-pattern_type", "none", "-framerate", str(FPS), "-i"]
+STAY = f",loop=-1:1:0,setpts=N/{FPS}/TB"          # one picture, read and converted once, stays
+
+
 def still(im, path):
     im.save(path)
-    return ["-loop", "1", "-framerate", str(FPS), "-i", path]
+    return [*ONE, path]
 
 
 def onto(n, path="", at="0:0"):
@@ -167,7 +173,7 @@ def encode_state(m, sel, tmp, name, ms, enter=False, back=None):
     path = lambda ext: os.path.join(tmp, name + ext)
     out = path(".mkv")
     if not m:
-        return encode(still(render.Image.new("RGB", (render.W, render.H)), path(".png")), f"[0:v]{COLOUR}[v]", X264, out, ms)
+        return encode(still(render.Image.new("RGB", (render.W, render.H)), path(".png")), f"[0:v]{COLOUR}{STAY}[v]", X264, out, ms)
     if enter and motion.arriving(m):      # its background is different while things appear, so draw every picture
         film = bool(m.get("bg_video"))
         pg = motion.Page(m, sel, ms, clear=film)
@@ -181,9 +187,10 @@ def encode_state(m, sel, tmp, name, ms, enter=False, back=None):
     elif m.get("bg_video"):
         src, graph = ["-stream_loop", "-1", "-i", m["bg_video"]], f"[0:v:0]{FIT},{WIDE}[b0]"
     elif not enter and not m.get("glow"):
-        return encode(still(render.page(m, sel), path(".png")), f"[0:v]{COLOUR}[v]", X264, out, ms)
+        # a short piece is enough: menu_segment() repeats it
+        return encode(still(render.page(m, sel), path(".png")), f"[0:v]{COLOUR}{STAY}[v]", X264, out, min(ms, GOP * 1000 // FPS))
     else:
-        src, graph = still(render.background(m), path("b.png")), f"[0:v]{WIDE}[b0]"
+        src, graph = still(render.background(m), path("b.png")), f"[0:v]{WIDE}{STAY}[b0]"
     pg = motion.Page(m, sel, ms, clear=True)
     frames, n, late, early = None, 0, "", ""
     if enter:
@@ -196,7 +203,7 @@ def encode_state(m, sel, tmp, name, ms, enter=False, back=None):
         n += 1
         graph += onto(n, early)
     pg.rest.save(path("r.png"))
-    src += ["-i", path("r.png")]
+    src += [*ONE, path("r.png")]
     n += 1
     graph += onto(n, late)
     spot = pg.spot()
@@ -248,7 +255,9 @@ def menu_segment(states, uid, project_json, base, page="", total=0, edition=b"")
             raise BuildError("menu pages were encoded with different settings")
         if af not in cache:
             cache[af] = [(t, fr) for _, t, _, fr in blocks(af)]
-        items = [(t, 1, k, fr) for _, t, k, fr in blocks(vf) if t < ms]
+        pics = [(t, k, fr) for _, t, k, fr in blocks(vf) if t < ms]
+        span = pics[-1][0] + 1000 // FPS           # a page that stands still has only its first moment
+        items = [(o + t, 1, k, fr) for o in (range(0, ms, span) if ms - span >= 1000 else (0,)) for t, k, fr in pics if o + t < ms]
         items += [(t, 2, True, fr) for t, fr in cache[af] if t < ms]
         items.sort(key=lambda x: (x[0], x[1]))
         step = GOP * 1000 // FPS
@@ -307,6 +316,33 @@ def segment_head(parts, cues, cluster_bytes):
 
 
 # ---------------------------------------------------------------- titles
+NOTES = []                # what the user should know about an export
+
+
+def repack(path, fixed):
+    """Any video as an MKV. Picture and sound stay as they are, unless Matroska cannot hold them."""
+    got = json.loads(run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name:format=format_name", "-of", "json", path]))
+    kind = lambda k: [s.get("codec_name") for s in got.get("streams", []) if s.get("codec_type") == k]
+    how = ["-c", "copy"]
+    for n, c in enumerate(kind("audio")):
+        if c in ("pcm_bluray", "pcm_dvd"):
+            how += [f"-c:a:{n}", "flac"]           # loses nothing
+    if "avi" in got.get("format", {}).get("format_name", "") and kind("video")[:1] == ["h264"]:
+        how += ["-bsf:v", "dts2pts"]               # AVI does not say when each picture is shown
+    cmd = ["ffmpeg", "-y", "-v", "error", "-fflags", "+genpts", "-i", path, "-map", "0:V", "-map", "0:a?"]
+    text = [*how, "-c:s", "srt"]
+    ways = [[*cmd, "-map", "0:s?", *w] for w in ((text, how) if "mov_text" in kind("subtitle") else (how, text))] + [[*cmd, *how]]
+    for n, way in enumerate(ways):
+        try:
+            run([*way, fixed])
+            if n == len(ways) - 1 and kind("subtitle"):
+                NOTES.append(f"“{os.path.basename(path)}”: its subtitles were left out, because an MKV cannot hold this kind.")
+            return
+        except BuildError:
+            if n == len(ways) - 1:
+                raise
+
+
 class Title:
     """One source video, ready to be copied into the output."""
 
@@ -320,12 +356,7 @@ class Title:
         except MatroskaError:
             # MP4, live recordings, odd files: repack without re-encoding
             fixed = os.path.join(tmp, f"title{idx}.mkv")
-            try:
-                run(["ffmpeg", "-y", "-v", "error", "-i", path, "-map", "0:v", "-map", "0:a?",
-                     "-map", "0:s?", "-c", "copy", fixed])
-            except BuildError:
-                run(["ffmpeg", "-y", "-v", "error", "-i", path, "-map", "0:v", "-map", "0:a?",
-                     "-c", "copy", fixed])
+            repack(path, fixed)
             self.path = fixed
             self.head, segs = open_segments(fixed)
             self.seg = segs[0]
@@ -353,7 +384,7 @@ class Title:
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", self.path]
         for s in subs:
             cmd += ["-itsoffset", f"{s.get('delay', 0) / 1000:.3f}", "-i", s["path"]]
-        cmd += ["-map", "0:v", "-map", "0:a?", "-map", "0:s?", "-map", "0:t?", "-c", "copy"]
+        cmd += ["-map", "0:V", "-map", "0:a?", "-map", "0:s?", "-map", "0:t?", "-c", "copy"]
         for k, s in enumerate(subs):
             n = len(have) + k
             cmd += ["-map", f"{k + 1}:s:0", f"-c:s:{n}", "copy" if s["path"].endswith((".ass", ".ssa")) else "srt",
@@ -523,7 +554,10 @@ def export(p, dest, progress=lambda frac, text: None):
     if os.path.exists(folder) and (not os.path.isdir(folder) or os.listdir(folder)):
         raise BuildError(f"There already is a folder named {os.path.basename(folder)} here. Choose a new name.")
     part, made = folder + ".part", False
+    if os.path.exists(part):
+        raise BuildError(f"“{os.path.basename(part)}” is left here from an export that was cut off. Delete it, or choose a new name.")
     tmp = tempfile.mkdtemp(prefix=".mkvmenu-", dir=os.path.dirname(dest))
+    render.TMP = tmp
     try:
         used = set()
         progress(0, "Reading videos")
@@ -672,13 +706,23 @@ def export(p, dest, progress=lambda frac, text: None):
             with open(os.path.join(part, name), "wb") as out:
                 out.write(el("EBML", t.head))
                 t.write(out, t.chapters, step)
+            if os.path.dirname(t.path) == tmp:
+                with contextlib.suppress(OSError):
+                    os.remove(t.path)     # its repacked copy has done its work
         with open(os.path.join(part, os.path.basename(dest)), "wb") as out:
             out.write(el("EBML", open_segments(states[0][0])[0]) + mhead)
             for c in mclusters:
                 out.write(c)
         if os.path.isdir(folder):
             os.rmdir(folder)              # it was empty when we looked; fails if that changed
-        os.rename(part, folder)
+        for wait in (0.5, 1, 2, 4, 0):
+            try:
+                os.rename(part, folder)
+                break
+            except OSError:               # on Windows a virus scanner may still be reading a new file
+                if not wait or not host.WINDOWS:
+                    raise
+                time.sleep(wait)
         progress(1, "Done")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

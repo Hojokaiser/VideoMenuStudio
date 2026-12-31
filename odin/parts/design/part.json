@@ -1,6 +1,6 @@
 {
  "name": "Menu design",
- "version": "1.4",
+ "version": "1.5",
  "about": "Moving, resizing and lining up buttons",
- "notes": "Right-click a page to change its background"
+ "notes": "Holding an arrow key is one step for Undo, and small elements keep their size"
 }

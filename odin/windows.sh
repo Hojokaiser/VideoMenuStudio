@@ -5,6 +5,7 @@
 # MINGW: llvm-mingw (github.com/mstorsjo/llvm-mingw), SDL: the MSYS2 package mingw-w64-ucrt-x86_64-sdl3
 set -e
 cd "$(dirname "$0")"
+mkdir -p build; exec 9> build/lock; flock 9        # one build at a time: they share a working folder
 ODIN=${ODIN:-$(realpath -m ../../../../tools/odin/odin)}
 MINGW=${MINGW:-$HOME/.cache/audiodeck-build/llvm-mingw}
 SDL=${SDL:-$(ls "$HOME"/.cache/audio-book-studio-build/pkg/mingw-w64-ucrt-x86_64-sdl3-3*.zst | tail -1)}
@@ -23,7 +24,7 @@ if [ ! -f "$R/ready" ]; then # the compiler's library, with three changes: helpe
   grep -q '|0x08000000' "$R/core/os/process_windows.odin"
   sed -i 's/^when ODIN_BUILD_MODE == .Dynamic {/when ODIN_BUILD_MODE == .Dynamic || #config(PART, false) {/' "$R/base/runtime/entry_windows.odin"
   grep -q 'config(PART' "$R/base/runtime/entry_windows.odin"
-  for f in "$R"/vendor/stb/src/*.c; do "$CC" -c -Os -ffile-prefix-map="$R"=. "$f" -o "$R/vendor/stb/lib/$(basename "$f" .c).lib"; done
+  for f in "$R"/vendor/stb/src/*.c; do "$CC" -c -Os -DSTBI_WINDOWS_UTF8 -ffile-prefix-map="$R"=. "$f" -o "$R/vendor/stb/lib/$(basename "$f" .c).lib"; done
   touch "$R/ready"
 fi
 if [ ! -f "$O/SDL3.dll" ]; then

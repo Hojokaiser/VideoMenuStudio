@@ -12,13 +12,19 @@ import "core:strconv"
 import "core:sync"
 import "core:thread"
 import "core:time"
+import "core:unicode/utf8"
 import sdl "vendor:sdl3"
+
+@(private = "file")
+turn: sync.Mutex // one video at a time: each needs several FFmpegs
 
 add_videos :: proc(paths: []string) {
 	job :: proc(data: rawptr) {
 		paths := (^[]string)(data)
 		for path in paths {
+			sync.lock(&turn)
 			t, err := read_title(path)
+			sync.unlock(&turn)
 			sync.lock(&inbox.lock)
 			if err == "" do append(&inbox.titles, t)
 			else do append(&inbox.errors, err)
@@ -26,7 +32,10 @@ add_videos :: proc(paths: []string) {
 			sync.unlock(&inbox.lock)
 			wake()
 			free_all(context.temp_allocator)
+			delete(path)
 		}
+		delete(paths^)
+		free(data)
 	}
 	list := new([]string)
 	list^ = make([]string, len(paths))
@@ -46,11 +55,12 @@ seconds :: proc(v: json.Value) -> int { // "12.5" -> 12500
 
 read_title :: proc(path: string) -> (t: Title, problem: string) {
 	name := filepath.base(path)
-	state, out, _, err := os.process_exec({command = {"ffprobe", "-v", "error", "-show_format", "-show_chapters", "-show_streams", "-of", "json", path}}, context.temp_allocator)
-	if err != nil do return {}, strings.clone("FFmpeg was not found. Install it, or start the packaged version.")
-	v, perr := json.parse(out, .JSON, true, context.temp_allocator)
+	if !utf8.valid_string(path) do return {}, strings.clone("The name of this file or its folder has damaged letters. Please rename it first.")
+	out, code := run_text({"ffprobe", "-v", "error", "-show_format", "-show_chapters", "-show_streams", "-of", "json", path})
+	if code == -1 do return {}, strings.clone("FFmpeg was not found. Install it, or start the packaged version.")
+	v, perr := json.parse(transmute([]u8)out, .JSON, true, context.temp_allocator)
 	o, is := v.(json.Object)
-	if state.exit_code != 0 || perr != nil || !is do return {}, fmt.aprintf("%s cannot be read.", name)
+	if code != 0 || perr != nil || !is do return {}, fmt.aprintf("%s cannot be read.", name)
 	t = {id = new_id(), path = strings.clone(path), name = strings.clone(strings.trim_suffix(name, filepath.ext(name)))}
 	streams, _ := o["streams"].(json.Array)
 	for sv in streams {

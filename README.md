@@ -79,7 +79,9 @@ it once with `--install`, for this folder run `odin/install.sh`; `--remove` take
 The Windows version is built on Linux too: `odin/windows.sh` lets Odin make object files and links them with
 [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (set `MINGW=`) against SDL3 from MSYS2 (set `SDL=`). Every package holds the
 starter, `parts/`, `fonts/`, and, except the Flatpak, `tools/` with Python, Pillow and FFmpeg.
-The first run downloads about 630 MB into `~/.cache/video-menu-studio-build`. The Store package stays a draft until
+The first run downloads Python, Pillow and SDL into `~/.cache/video-menu-studio-build` and builds a small FFmpeg into
+`VideoMenuStudio-Build` (`packaging/ffmpeg/build.sh`): all of FFmpeg's own decoders, but only the encoders and filters the app uses.
+`packaging/tree.py` takes only what the app loads of the rest, and stops when a library is missing. The Store package stays a draft until
 `packaging/windows/identity.json` holds the three values from Partner Center (Product identity).
 
 ### Menu design

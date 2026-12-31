@@ -1,6 +1,6 @@
 {
  "name": "Movie flows",
- "version": "1.0",
+ "version": "1.1",
  "about": "Moves, deletes and connects whole flows",
- "notes": "New: move a flow, delete it, and Auto connect"
+ "notes": "Auto connect knows movies by their names first, and leaves Redo alone"
 }

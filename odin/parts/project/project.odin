@@ -36,7 +36,7 @@ target :: proc(o: json.Object, k: string) -> Target {
 	if !ok do return {}
 	switch str(t, "type") {
 	case "menu": return to_menu(str(t, "id"))
-	case "title": return to_title(str(t, "id"), int(num(t, "chapter")))
+	case "title": return to_title(str(t, "id"), int(clamp(num(t, "chapter"), 0, 100000)))
 	case "stop": return STOP
 	}
 	return {}
@@ -277,7 +277,7 @@ problems :: proc(p: ^Project) -> []string {
 	out := make([dynamic]string, context.temp_allocator)
 	if len(p.titles) == 0 do append(&out, "Add a video first.")
 	for t in p.titles {
-		if !os.exists(t.path) do append(&out, fmt.tprintf("Video file is missing: %s", t.path))
+		if !is_here(t.path) do append(&out, fmt.tprintf("Video file is missing: %s", t.path))
 		if !exists(p, t.end) do append(&out, fmt.tprintf("“%s”: choose what happens when it ends.", t.name))
 	}
 	for m in p.menus {
@@ -288,7 +288,7 @@ problems :: proc(p: ^Project) -> []string {
 			kind, path := str(q, "type"), str(q, "path")
 			if kind != "image" && kind != "clip" do continue
 			if path == "" do append(&out, fmt.tprintf("Menu “%s”: choose a file for the empty %s, or delete it.", m.name, kind))
-			else if !os.exists(path) do append(&out, fmt.tprintf("Menu “%s”: file is missing: %s", m.name, path))
+			else if !is_here(path) do append(&out, fmt.tprintf("Menu “%s”: file is missing: %s", m.name, path))
 		}
 		for b in m.buttons do if !exists(p, b.target) do append(&out, fmt.tprintf("Menu “%s”: button “%s” leads nowhere.", m.name, b.label))
 	}

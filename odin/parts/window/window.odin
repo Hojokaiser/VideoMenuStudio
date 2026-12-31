@@ -108,7 +108,7 @@ draw :: proc() {
 }
 
 shortcuts :: proc() {
-	if ui.focus != 0 do return
+	if ui.focus != 0 || ui.list != 0 do return
 	if ui.ctrl {
 		if key(sdl.K_Z) {
 			if ui.shift do step_back(&app.redo, &app.undo)
@@ -117,7 +117,7 @@ shortcuts :: proc() {
 		if key(sdl.K_Y) do step_back(&app.redo, &app.undo)
 		if key(sdl.K_S) do save()
 		if key(sdl.K_O) && may_leave() do ask_files(.Open)
-	} else if key(sdl.K_DELETE) && !test.on && !templates_shown() && !export_shown() && !dvd_shown() && app.page == .Design {
+	} else if key(sdl.K_DELETE) && !test.on && !backgrounds_shown() && !templates_shown() && !export_shown() && !dvd_shown() && app.page == .Design {
 		if m := menu_by_id(&app.p, app.sel); m != nil do for b, i in m.buttons do if b.id == app.button {
 			remember()
 			ordered_remove(&m.buttons, i)
@@ -136,12 +136,19 @@ small: f32 = 1
 @(private = "file")
 SMALLEST :: V2{1120, 600}
 
+@(private = "file")
+closing: bool
+
 handle :: proc(e: ^sdl.Event) {
 	if e.type >= .WINDOW_FIRST && e.type <= .WINDOW_LAST do redraw = true
 	if e.type == .RENDER_TARGETS_RESET || e.type == .RENDER_DEVICE_RESET do draw_again(e.type == .RENDER_DEVICE_RESET)
 	if e.type == .DROP_FILE && !credit_genuine() do return
 	#partial switch e.type {
-	case .QUIT: if may_stop() && may_leave() do app.quit = true
+	case .QUIT:
+		if ui.focus != 0 { // what is being typed is taken over first
+			edit_end(true)
+			closing = true
+		} else if may_stop() && may_leave() do app.quit = true
 	case .MOUSE_MOTION: ui.mouse = V2{e.motion.x, e.motion.y} / small
 	case .MOUSE_BUTTON_DOWN, .MOUSE_BUTTON_UP:
 		ui.mouse = V2{e.button.x, e.button.y} / small
@@ -149,11 +156,12 @@ handle :: proc(e: ^sdl.Event) {
 			if e.type == .MOUSE_BUTTON_DOWN do ui.down, ui.pressed, ui.double, ui.active = true, true, e.button.clicks == 2, 0
 			else do ui.down, ui.released = false, true
 		}
-		if e.button.button == 3 do ui.right = e.type == .MOUSE_BUTTON_DOWN
+		if e.button.button == 3 && e.type == .MOUSE_BUTTON_DOWN do ui.right = true
 	case .MOUSE_WHEEL: ui.wheel += {e.wheel.x, e.wheel.y}
 	case .KEY_DOWN: append(&ui.keys, e.key.key)
 	case .TEXT_INPUT: strings.write_string(&ui.typed, string(e.text.text))
 	case .DROP_FILE:
+		edit_end(true)
 		path := string(e.drop.data)
 		if strings.has_suffix(path, ".menustudio") || strings.has_suffix(path, ".json") {
 			if may_leave() do open_project(path)
@@ -191,6 +199,9 @@ one_frame :: proc(ren: ^sdl.Renderer) {
 	shortcuts()
 	draw()
 	flush()
+	@(static) waiting: int
+	waiting = waiting + 1 if app.picked.id != 0 else 0
+	if waiting > 3 do app.picked.id = 0 // the control it was for is gone
 	ui.again |= gr.more || app.picked.id != 0
 	title := fmt.ctprintf("%s%s – Video Menu Studio", "• " if app.dirty else "", filepath.base(app.path) if app.path != "" else "New project")
 	@(static) last: string
@@ -225,14 +236,19 @@ into_app_grid :: proc() {
 		for place in ([2]string{"/install.sh", "/../install.sh"}) {
 			file := strings.concatenate({host.app_dir, place}, context.temp_allocator)
 			if !os.exists(file) do continue
-			state, _, _, failed := os.process_exec({command = {"sh", file}}, context.temp_allocator)
-			if failed == nil && state.exit_code == 0 {
+			if _, code := run_text({"sh", file}); code == 0 {
 				_ = os.make_directory_all(host.data_dir)
 				_ = os.write_entire_file(note, program)
 			}
 			return
 		}
 	}
+}
+
+@(private = "file")
+absolute :: proc(path: string) -> string {
+	full, err := filepath.abs(path, context.temp_allocator)
+	return full if err == nil else path
 }
 
 window_start :: proc(h: ^Host) -> bool {
@@ -280,8 +296,8 @@ window_start :: proc(h: ^Host) -> bool {
 		else if args[i] == "--play" && i + 1 < len(args) {
 			play_menu(args[i + 1])
 			i += 1
-		} else if strings.has_suffix(args[i], ".menustudio") || strings.has_suffix(args[i], ".json") do open_project(args[i])
-		else do add_videos({args[i]})
+		} else if file := absolute(args[i]); strings.has_suffix(file, ".menustudio") || strings.has_suffix(file, ".json") do open_project(file)
+		else do add_videos({file})
 	}
 	if h.crashed do restore()
 	if h.problem != "" do say(h.problem)
@@ -304,14 +320,20 @@ window_step :: proc() -> bool {
 		if got do handle(&e)
 	}
 	// one press or release per frame, so that quick clicks are not lost
-	for !ui.pressed && !ui.released && sdl.PollEvent(&e) do handle(&e)
-	if ui.pressed || ui.released do app.more = max(app.more, 1)
+	for !ui.pressed && !ui.released && !ui.right && sdl.PollEvent(&e) do handle(&e)
+	if ui.pressed || ui.released || ui.right do app.more = max(app.more, 1)
 	one_frame(ren)
 	if frame_draw(redraw || script.shot != "") {
 		if script.shot != "" do script_shot(ren)
 		sdl.RenderPresent(ren)
 	} else do sdl.Delay(5) // nothing to show, so the screen sets no pace
 	redraw = false
+	if closing {
+		closing = false
+		q: sdl.Event
+		q.type = .QUIT
+		_ = sdl.PushEvent(&q)
+	}
 	if ui.again do app.more = max(app.more, 2)
 	ui.again = false
 	end_input()

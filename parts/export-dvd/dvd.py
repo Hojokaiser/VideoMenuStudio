@@ -338,6 +338,21 @@ class Ifo:
 
 
 # ---------------------------------------------------------------- video and sound
+def measure(path, index):
+    """Length in seconds of a video that does not say it, such as a live recording."""
+    end = 0
+    for x in run(["ffprobe", "-v", "error", "-select_streams", str(index), "-show_entries",
+                  "packet=pts_time,duration_time", "-of", "csv=p=0", path]).splitlines():
+        try:
+            at, *more = x.strip(",").split(",")
+            end = max(end, float(at) + (float(more[0]) if more and more[0] != "N/A" else 0))
+        except ValueError:
+            pass
+    if not end:
+        raise BuildError(f"The length of {os.path.basename(path)} cannot be read.")
+    return end
+
+
 def look(path):
     """What the disc needs to know about a video file."""
     j = json.loads(run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path]))
@@ -350,7 +365,7 @@ def look(path):
     tag = lambda x: x.get("tags", {}).get("language", "")
     return {"index": v["index"], "shape": 1 / shape if turn in (90, 270) else shape,
             "fps": ratio(v.get("avg_frame_rate"), 25) or 25, "hdr": v.get("color_transfer") in ("smpte2084", "arib-std-b67"),
-            "duration": float(j["format"].get("duration", 0)),
+            "duration": float(j["format"].get("duration", 0)) or measure(path, v["index"]),
             "audio": [(x["index"], 6 if x.get("channels", 2) >= 6 else 2, tag(x)) for x in s if x["codec_type"] == "audio"][:8],
             "subs": [(x["index"], tag(x), x["codec_name"] in TEXT) for x in s if x["codec_type"] == "subtitle"]}
 
@@ -553,7 +568,7 @@ def menu_video(m, sy, tmp, k, out, base, enter):
     else:
         f = os.path.join(tmp, f"m{k}.png")
         page.frame(0).save(f)
-        cmd = ["-loop", "1", "-framerate", sy.rate, "-i", f]
+        cmd = ["-f", "image2", "-pattern_type", "none", "-framerate", sy.rate, "-i", f]     # "none": a "%d" in a folder's name is only a name
     end = f"scale=720:{sy.h}:flags=lanczos:out_color_matrix=bt601:out_range=tv,format=yuv420p,setsar={'32/27' if sy.ntsc else '64/45'}[v]"
     n = 1
     if clear:
@@ -562,7 +577,7 @@ def menu_video(m, sy, tmp, k, out, base, enter):
                  f"crop={render.W}:{render.H},setsar=1[b];[b][0:v]overlay=format=auto,{end}")
         n = 2
     else:
-        graph = f"[0:v]{end}"
+        graph = f"[0:v]{end}" if moving else f"[0:v]{end[:-3]},loop=-1:1:0,setpts=N/({sy.rate})/TB[v]"      # converted once
     music = m.get("music") or (m.get("bg_video") if m.get("bg_video_sound") else None)
     seconds = count / sy.fps
     if music:
@@ -611,7 +626,7 @@ def export(p, dest, system="pal", disc="dvd5", progress=lambda frac, text: None)
     if shutil.disk_usage(os.path.dirname(dest)).free < need + (64 << 20):
         raise BuildError(f"Not enough free disk space. The disc image needs about {need / 1e9:.1f} GB.")
     part = dest + ".part"
-    tmp = tempfile.mkdtemp(prefix=".dvdmenu-", dir=os.path.dirname(dest))
+    tmp = render.TMP = tempfile.mkdtemp(prefix=".dvdmenu-", dir=os.path.dirname(dest))
     chapter = {}                       # (video, project chapter) -> chapter on the disc
     try:
         with open(part, "w+b") as out:

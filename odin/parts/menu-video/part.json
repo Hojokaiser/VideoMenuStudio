@@ -1,7 +1,7 @@
 {
  "name": "Menu video",
- "version": "1.0",
+ "version": "1.1",
  "about": "Draws the menu pages and their animations",
- "notes": "Now a component of its own, in Core",
+ "notes": "Lines break where Menu design shows them, and long words are no longer cut off",
  "kind": "shared"
 }

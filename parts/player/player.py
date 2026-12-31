@@ -3,6 +3,7 @@
 A small web server that only this computer can reach. The browser gets the page, the menu video and the
 films from it; FFmpeg repacks a film while it plays and only converts what the browser cannot show.
 """
+import concurrent.futures as cf
 import hashlib
 import http.server
 import json
@@ -88,7 +89,13 @@ class Server(http.server.ThreadingHTTPServer):
         return f"{self.url}piece-{n}.mkv"
 
     def run(self, cmd):
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, env=OWN, **QUIET)
+        with self.lock:
+            self.busy += 1                 # preparing a long menu may take minutes on a slow PC
+        try:
+            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, env=OWN, **QUIET)
+        finally:
+            with self.lock:
+                self.busy -= 1
         if r.returncode:
             raise build.BuildError(r.stderr.decode("utf-8", "replace").strip()[-300:] or "ffmpeg failed")
         return r.stdout
@@ -136,8 +143,9 @@ class Server(http.server.ThreadingHTTPServer):
 
     def look(self):
         films = []
-        for n in range(len(self.film.streams)):
-            j = self.probe(n)
+        with cf.ThreadPoolExecutor(4) as ex:
+            found = list(ex.map(self.probe, range(len(self.film.streams))))
+        for n, j in enumerate(found):
             kind = lambda k: [s for s in j["streams"] if s["codec_type"] == k]
             v = next((s for s in kind("video") if not s.get("disposition", {}).get("attached_pic")), {})
             self.film.streams[n] = {"start": float(j["format"].get("start_time") or 0), "video": v, "audio": kind("audio"), "subtitle": kind("subtitle")}
@@ -190,7 +198,7 @@ class Server(http.server.ThreadingHTTPServer):
             time.sleep(1)
             t = time.monotonic()
             if self.busy:
-                self.seen = t
+                self.seen = min(t, self.bye) if self.bye and self.seen <= self.bye else t
             if t - self.seen > IDLE or self.bye and self.seen <= self.bye and t - self.bye > GONE:
                 return
 

@@ -1,8 +1,8 @@
 {
  "name": "DVD menus",
- "version": "1.3",
+ "version": "1.4",
  "about": "Menus, buttons and navigation of a DVD",
- "notes": "Now without subtitles and disc image, which are components of their own",
+ "notes": "Still menu pages are made much faster, and films that do not store their length now work",
  "kind": "maker",
  "of": "format-dvd"
 }

@@ -96,7 +96,7 @@ panel :: proc(r: Rect) {
 	case t != nil:
 		head("Video")
 		words("t.name", "Name", &t.name)
-		note(fmt.tprintf("%s\n%s  ·  %s", t.path, clock(t.duration), t.size), Color{} if os.exists(t.path) else BAD)
+		note(fmt.tprintf("%s\n%s  ·  %s", t.path, clock(t.duration), t.size), Color{} if is_here(t.path) else BAD)
 		goes_to("t.end", "When it ends", &t.end)
 		head("This flow")
 		whole_flow(p, t.id)

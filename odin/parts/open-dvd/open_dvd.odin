@@ -89,7 +89,7 @@ engine :: proc(args: []string) -> bool { // the lock is held
 		if os.write_entire_file(tmp, data) != nil || os.rename(tmp, path) != nil do return false
 	}
 	cmd := make([dynamic]string)
-	for a in ([5]string{python(), "-I", "-B", path, host.app_dir}) do append(&cmd, strings.clone(a))
+	for a in ([7]string{python(), "-I", "-B", "-X", "utf8", path, host.app_dir}) do append(&cmd, strings.clone(a))
 	for a in args do append(&cmd, strings.clone(a))
 	od.turn += 1
 	j := new(Job)
@@ -132,6 +132,7 @@ listen :: proc(data: rawptr) {
 				last = strings.clone(string(rest[:k]))
 				remove_range(&rest, 0, k + 1)
 				hear(j, last, false)
+				free_all(context.temp_allocator)
 			}
 			if e != nil || n <= 0 do break
 		}
@@ -204,8 +205,10 @@ dvd_read :: proc(path: string) {
 	sync.lock(&od.lock)
 	defer sync.unlock(&od.lock)
 	if od.stage == .Reading || od.stage == .Copying do return
-	od.disc, od.problem, od.scroll, od.stage = strings.clone(path), "", 0, .Reading
-	if !engine({"look", path, in_data("dvd")}) do od.stage, od.problem = .Choose, "The disc could not be read. Is this computer's disk full?"
+	od.disc, od.problem, od.scroll, od.stage, od.stopping = strings.clone(path), "", 0, .Reading, false
+	od.stop = strings.clone(in_data(fmt.tprintf("engine/stop-dvd-%d", os.get_pid())))
+	_ = os.remove(od.stop)
+	if !engine({"look", path, in_data("dvd"), od.stop}) do od.stage, od.problem = .Choose, "The disc could not be read. Is this computer's disk full?"
 }
 
 // Write the project into this folder.
@@ -291,7 +294,12 @@ page_body :: proc(area: Rect, project: ^bool) {
 		y += 62
 		y += paragraph("For discs without copy protection, such as your own recordings. Movies from a shop are usually protected, and the app does not remove that.", {x, y}, w, 14, SOFT)
 	case .Reading:
-		text("Reading the menus…", {x, y + 6}, 16, SOFT)
+		text("Stopping…" if od.stopping else "Reading the menus…", {x, y + 6}, 16, SOFT)
+		y += 40
+		if button("d.halt", "Cancel", {x, y, 110, 36}, enabled = !od.stopping) {
+			od.stopping = true
+			_ = os.write_entire_file(od.stop, "stop")
+		}
 		y += 40
 	case .Copying:
 		y += paragraph(fmt.tprintf("Cloning “%s”", od.name), {x, y}, w, 16, FG) + 18

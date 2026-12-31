@@ -87,7 +87,7 @@ ids :: proc(set: map[string]Lib) -> []string {
 
 proven :: proc() {
 	if !host.unproven do return
-	for s in lines_of("trying.txt")[1:] do mark("good.txt", s, true)
+	if l := lines_of("trying.txt"); len(l) > 1 do for s in l[1:] do mark("good.txt", s, true)
 	write_lines("trying.txt", nil)
 	host.unproven = false
 }
@@ -134,6 +134,22 @@ find_parts :: proc() -> bool {
 	set := copy_of(built_in)
 	off := lines_of("off.txt")
 	added, _ := os.read_all_directory_by_path(in_data("parts"), context.allocator)
+	split :: proc(file: string) -> (id, version: string) {
+		s := strings.trim_suffix(file, EXT)
+		i := strings.last_index_byte(s, '-')
+		return (s[:i] if i > 0 else s), (s[i + 1:] if i > 0 else "")
+	}
+	for &f in added do if strings.has_suffix(f.name, EXT) { // old downloads go: older than the program's own, or two newer ones are here
+		id, version := split(f.name)
+		later := 0
+		for g in added do if strings.has_suffix(g.name, EXT) {
+			if other, v := split(g.name); other == id && newer(v, version) do later += 1
+		}
+		if own, ok := built_in[id]; later > 1 || (ok && !newer(version, own.info.version)) {
+			_ = os.remove(f.fullpath)
+			f.name = ""
+		}
+	}
 	for f in added do if strings.has_suffix(f.name, EXT) && !has(off, strings.trim_suffix(f.name, EXT)) {
 		l, ok := read_lib(f.fullpath, true)
 		if !ok || l.info.contract != host.contract || key_of(l) != strings.trim_suffix(f.name, EXT) do continue
@@ -170,7 +186,7 @@ watch :: proc() -> int {
 		p, err := os.process_start({command = cmd[:], stdin = os.stdin, stdout = os.stdout, stderr = os.stderr})
 		if err != nil do break
 		st, _ := os.process_wait(p)
-		if st.success || len(lines_of("trying.txt")) < 2 do return st.exit_code
+		if st.exit_code == 0 || len(lines_of("trying.txt")) < 2 do return st.exit_code
 	}
 	return 1
 }

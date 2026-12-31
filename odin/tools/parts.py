@@ -204,7 +204,7 @@ def pack(libs, out):
             head = {"id": p, "name": i["name"], "version": i["version"], "platform": platform, "contract": agreed["contract"],
                     "kind": i.get("kind", "core"), "of": i.get("of", ""), "about": i["about"], "size": len(lib), "sha256": hashlib.sha256(lib).hexdigest()}
             data = json.dumps(head).encode() + b"\n" + zlib.compress(lib, 9)
-            name = f"{p}-{i['version']}-{platform}.vmspart"
+            name = f"{p}-{i['version']}-{platform}-{hashlib.sha256(data).hexdigest()[:8]}.vmspart"      # a list never points to another file of the same name
             (out / name).write_bytes(data)
             index.append({**head, "file": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "notes": i["notes"]})
     tools = []                                # FFmpeg, made by tools/ffmpeg.sh

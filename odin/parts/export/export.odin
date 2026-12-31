@@ -100,7 +100,7 @@ engine_command :: proc() -> (cmd: [dynamic]string, ok: bool) {
 		return path, os.write_entire_file(tmp, data) == nil && os.rename(tmp, path) == nil
 	}
 	_ = os.make_directory_all(in_data("engine"))
-	append(&cmd, strings.clone(python_program()), "-I", "-B", write("export", #load("engine/engine.zip")) or_return, strings.clone(host.app_dir))
+	append(&cmd, strings.clone(python_program()), "-I", "-B", "-X", "utf8", write("export", #load("engine/engine.zip")) or_return, strings.clone(host.app_dir))
 	count := len(cmd)
 	append(&cmd, "", write("player", player_engine()) or_return)
 	for c in registry.list do if len(c.engine) > 0 && component_version(c.id) == c.version do append(&cmd, write(c.id, c.engine) or_return)
@@ -211,6 +211,7 @@ listen :: proc(data: rawptr) {
 				remove_range(&rest, 0, k + 1)
 				if j.what == .Export do hear(j, last, false)
 				if j.what == .Watch do watch_hear(last)
+				free_all(context.temp_allocator)
 			}
 			if e != nil || n <= 0 do break
 		}
@@ -302,7 +303,7 @@ hear :: proc(j: ^Job, s: string, end: bool) {
 @(private = "file")
 begin :: proc(dest: string) { // the lock is held
 	f := format()
-	if f == nil do return
+	if f == nil || ex.busy == .Export do return
 	if bad := components_missing(f.needs, f.encoders); bad != "" {
 		ex.problem = strings.clone(bad)
 		return
@@ -310,6 +311,10 @@ begin :: proc(dest: string) { // the lock is held
 	delete(ex.dest)
 	ex.dest = strings.clone(dest) if strings.equal_fold(filepath.ext(dest), f.file) else strings.concatenate({dest, f.file})
 	ex.name_end = f.play
+	if len(ex.dest) != len(dest) && os.exists(ex.dest) { // the file window asked about the name without its ending
+		ex.done, ex.problem = false, fmt.aprintf("%s exists already. Choose it in the list, or type another name.", filepath.base(ex.dest))
+		return
+	}
 	for t in app.p.titles do if t.path == ex.dest {
 		ex.problem = "Choose a new file name. The original video is never overwritten."
 		return
@@ -524,6 +529,6 @@ open_path :: proc(path: string) {
 play_file :: proc(path: string) { // VLC if it can be found, else the usual program for this file
 	cmd, _ := engine_command()
 	append(&cmd, "play", path)
-	_, out, _, err := os.process_exec({command = cmd[:]}, context.temp_allocator)
-	if err != nil || !strings.contains(string(out), `"ok": true`) do open_path(path)
+	out, _ := run_text(cmd[:])
+	if !strings.contains(out, `"ok": true`) do open_path(path)
 }

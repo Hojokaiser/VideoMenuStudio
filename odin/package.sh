@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ID=io.github.hojokaiser.VideoMenuStudio
+export CACHE=${CACHE:-$(realpath ..)/VideoMenuStudio-Build}
 export PARTS=${PARTS:-$HOME/.cache/video-menu-studio-build/parts}
 V=${VERSION:-$(date +%Y.%m.%d.%H.%M)}
 N=VideoMenuStudio-$V
@@ -17,6 +18,7 @@ for x in "$@"; do [ "$x" = --release ] && RELEASE=$x || WHAT+=("$x"); done
 ../credit/seal.py check
 mkdir -p "$DIST/odin/parts"
 [ -f "$PARTS/list.json" ] || python3 -I "$P/fetch.py"
+for k in linux windows; do [ -d "$CACHE/ffmpeg/$k" ] || "$P/ffmpeg/build.sh" $k; done
 if [ -z "${NOBUILD:-}" ]; then ./build.sh; ./windows.sh; fi
 
 texts() { # licences and the like, in $1
@@ -27,6 +29,10 @@ texts() { # licences and the like, in $1
   cp ../README.md "$1/"; cp ../LICENSE "$1/licenses/VideoMenuStudio.txt"; cp ../NOTICE "$1/licenses/VideoMenuStudio-NOTICE.txt"; echo "$V" > "$1/VERSION"
 }
 linux() { mkdir -p "$1"; cp -r bin/video-menu-studio bin/parts bin/fonts bin/updates.txt "$1/"; texts "$1"; }
+
+clean() { # nothing people download may name folders of this PC
+  if grep -rlaF -e "$HOME/" -e "$(realpath ..)/" "$1"; then echo "These files name folders of this PC."; exit 1; fi
+}
 
 desktop_files() { # app entry, icon and store page, under $1
   install -Dm644 "$P/linux/$ID.desktop" "$1/share/applications/$ID.desktop"
@@ -40,9 +46,9 @@ flatpak() { # SDL, Python and FFmpeg come from the GNOME runtime, which Flathub 
   command flatpak build-init "$a" $ID org.gnome.Platform org.gnome.Platform 51
   linux "$f/lib/video-menu-studio"
   mkdir -p "$f/lib/video-menu-studio/tools/site" "$f/bin"
-  python3 -m zipfile -e "$PARTS"/pypi/pillow-*.whl "$f/lib/video-menu-studio/tools/site"
+  python3 -I "$P/tree.py" pillow "$PARTS" "$f/lib/video-menu-studio/tools/site"
   ln -s ../lib/video-menu-studio/video-menu-studio "$f/bin/video-menu-studio"
-  desktop_files "$f"
+  desktop_files "$f"; clean "$f"
   # filesystem=host: a project names videos anywhere on the PC, and the export is written next to them
   command flatpak build-finish "$a" --command=video-menu-studio --share=network --share=ipc \
     --socket=wayland --socket=fallback-x11 --device=dri --filesystem=host
@@ -53,18 +59,20 @@ flatpak() { # SDL, Python and FFmpeg come from the GNOME runtime, which Flathub 
 appimage() {
   local a=$W/AppDir
   linux "$a/usr/app"
-  python3 -I "$P/tree.py" linux "$PARTS" "$a/usr/app/tools" --no-gtk
+  python3 -I "$P/tree.py" linux "$PARTS" "$CACHE/ffmpeg/linux" "$a/usr/app/tools"
   mv "$a/usr/app/tools/share/licenses" "$a/usr/app/licenses/tools"
   mkdir -p "$a/usr/app/lib" "$W/sdl"
   python3 -m zipfile -e "$(ls "$PARTS"/conda/sdl3-*.conda)" "$W/sdl"; tar --zstd -xf "$W"/sdl/pkg-*.tar.zst -C "$W/sdl"
   cp -L "$W/sdl/lib/libSDL3.so.0" "$a/usr/app/lib/"
-  cp -L "$a/usr/app/tools/lib/libiconv.so.2" "$a/usr/app/lib/"
+  strip --strip-unneeded "$a/usr/app/lib/libSDL3.so.0"
+  cp build/out/libiconv.so.2 "$a/usr/app/lib/"
   if env -i LD_LIBRARY_PATH="$a/usr/app/lib" /usr/bin/ldd "$a/usr/app/parts/window.so" | grep 'not found'; then exit 1; fi
   desktop_files "$a/usr"
   install -m755 packaging/AppRun "$a/AppRun"
   cp "$P/linux/$ID.svg" "$P/linux/$ID.desktop" "$a/"
   cp packaging/icon.png "$a/.DirIcon"
   install -m755 install.sh "$a/usr/app/install.sh"
+  clean "$a"
   chmod +x "$PARTS/appimage/appimagetool-x86_64.AppImage"
   ARCH=x86_64 "$PARTS/appimage/appimagetool-x86_64.AppImage" --appimage-extract-and-run --no-appstream --comp zstd \
     --runtime-file "$PARTS/appimage/runtime-x86_64" "$a" "$DIST/$N-linux-x86_64.AppImage" > "$W/log" 2>&1 || { tail -20 "$W/log"; exit 1; }
@@ -73,9 +81,10 @@ appimage() {
 windows() { # the Windows program folder, made once and shared by the three Windows files
   [ -d "$W/win" ] && return
   cp -r bin-windows "$W/win.part"; texts "$W/win.part"
-  python3 -I "$P/tree.py" windows "$PARTS" "$W/win.part/tools" --no-gtk
+  python3 -I "$P/tree.py" windows "$PARTS" "$CACHE/ffmpeg/windows" "$W/win.part/tools"
   mv "$W/win.part/tools/share/licenses" "$W/win.part/licenses/tools"
   cp "$P/windows/video-menu-studio.ico" "$W/win.part/"
+  clean "$W/win.part"
   mv "$W/win.part" "$W/win"
 }
 
@@ -111,7 +120,7 @@ store() { # the package for the Microsoft Store
   python3 "$P/windows/msix.py" pack "$W/store" "$V" "$DIST/$N-store.msix"
 }
 
-parts() { VERSION=$V python3 tools/parts.py pack bin/parts "$DIST/odin/parts" $RELEASE; } # small update files, one per part, and their list
+parts() { clean bin/parts; clean bin-windows/parts; VERSION=$V python3 tools/parts.py pack bin/parts "$DIST/odin/parts" $RELEASE; } # small update files, one per part, and their list
 
 for x in "${WHAT[@]}"; do "$x"; done
 cd "$DIST"; ls *"$V"* >/dev/null 2>&1 && sha256sum -- *"$V"* > SHA256SUMS; ls -lh *"$V"* 2>/dev/null || true

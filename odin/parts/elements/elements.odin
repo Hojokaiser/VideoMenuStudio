@@ -103,7 +103,9 @@ item_put :: proc(m: ^Menu, q: Item) { // changes it, or adds it on top
 item_text :: proc(m: ^Menu, id: string) -> ^string {
 	list, _ := m.raw["items"].(json.Array)
 	for v in list do if o, ok := v.(json.Object); ok && "text" in o {
-		if s, is := o["id"].(json.String); is && string(s) == id do return (^string)(&(&o["text"]).(json.String))
+		if s, is := o["id"].(json.String); !is || string(s) != id do continue
+		t, there := &(&o["text"]).(json.String)
+		return (^string)(t) if there else nil
 	}
 	return nil
 }
@@ -316,9 +318,9 @@ clip_of :: proc(q: Item) -> ^Clip {
 		if !os.exists(dir) {
 			part := fmt.tprintf("%s.%d", dir, os.get_pid())
 			_ = os.make_directory_all(part)
-			st, _, _, err := os.process_exec({command = {"ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", fmt.tprintf("%.2f", c.start), "-t", fmt.tprintf("%.2f", c.length), "-i", c.path,
-				"-an", "-vf", fmt.tprintf("fps=%d,scale=480:-2", CLIP_FPS), "-q:v", "4", fmt.tprintf("%s/%%03d.%s", part, c.ext)}}, context.temp_allocator)
-			if err != nil || st.exit_code != 0 || os.rename(part, dir) != nil do _ = os.remove_all(part)
+			_, code := run_text({"ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", fmt.tprintf("%.2f", c.start), "-t", fmt.tprintf("%.2f", c.length), "-i", c.path,
+				"-an", "-vf", fmt.tprintf("fps=%d,scale=480:-2", CLIP_FPS), "-q:v", "4", fmt.tprintf("%s/%%03d.%s", part, c.ext)})
+			if code != 0 || os.rename(part, dir) != nil do _ = os.remove_all(part)
 		}
 		n := 0
 		for os.exists(fmt.tprintf("%s/%03d.%s", dir, n + 1, c.ext)) do n += 1
@@ -375,12 +377,15 @@ is_clip :: proc(path: string) -> bool {return one_of(path, {".gif", ".mkv", ".mp
 media_size :: proc(path: string) -> (w, h, seconds: f32) {
 	if is_image(path) {
 		x, y, n: i32
-		if stbi.info(strings.clone_to_cstring(path, context.temp_allocator), &x, &y, &n) != 0 do return f32(x), f32(y), 0
+		if stbi.info(strings.clone_to_cstring(path, context.temp_allocator), &x, &y, &n) != 0 {
+			if photo_turn(path) > 4 do x, y = y, x
+			return f32(x), f32(y), 0
+		}
 		return
 	}
-	st, out, _, err := os.process_exec({command = {"ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "default=nk=1:nw=1", path}}, context.temp_allocator)
-	if err != nil || st.exit_code != 0 do return
-	v := strings.fields(string(out), context.temp_allocator)
+	out, code := run_text({"ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "default=nk=1:nw=1", path})
+	if code != 0 do return
+	v := strings.fields(out, context.temp_allocator)
 	num :: proc(s: string) -> f32 {f, _ := strconv.parse_f64(s);return f32(f)}
 	if len(v) > 2 do return num(v[0]), num(v[1]), num(v[2])
 	if len(v) > 1 do return num(v[0]), num(v[1]), 8
@@ -447,6 +452,7 @@ items_poll :: proc() { // what came from the file window
 	path := state.answer
 	state.answer = ""
 	sync.unlock(&state.lock)
+	if path != "" do edit_end(true)
 	if path != "" do for &m in app.p.menus do if _, ok := item_by_id(&m, state.ask); ok || button_by_id(&m, state.ask) != nil {
 		item_file(&m, state.ask, path)
 		return

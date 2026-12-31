@@ -1,6 +1,6 @@
 {
  "name": "Files and undo",
- "version": "1.3",
+ "version": "1.4",
  "about": "Opening, saving and undo",
- "notes": "Undo gives its memory back"
+ "notes": "What you type stays when a video arrives"
 }

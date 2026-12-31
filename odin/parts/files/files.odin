@@ -139,6 +139,7 @@ ask_files :: proc(what: Ask) {
 take_answers :: proc() {
 	sync.lock(&app.files.lock)
 	paths := app.files.paths[:]
+	if len(paths) > 0 do edit_end(true)
 	if len(paths) > 0 do switch app.files.what {
 	case .Open: open_project(paths[0])
 	case .Video: add_videos(paths)
@@ -148,7 +149,15 @@ take_answers :: proc() {
 			m.bg_image, m.bg_video = strings.clone(paths[0]), "" // a moving background would hide it
 		}
 	case .Save:
-		app.path = strings.clone(paths[0]) if filepath.ext(paths[0]) != "" else strings.concatenate({paths[0], ".menustudio"})
+		q := paths[0]
+		if !strings.has_suffix(q, ".menustudio") && !strings.has_suffix(q, ".json") {
+			q = strings.concatenate({q, ".menustudio"}, context.temp_allocator)
+			if os.exists(q) { // the file window asked about another name
+				say(fmt.tprintf("%s exists already. Choose it in the list, or type another name.", filepath.base(q)))
+				break
+			}
+		}
+		app.path = strings.clone(q)
 		save()
 	}
 	for s in paths do delete(s)
@@ -156,6 +165,7 @@ take_answers :: proc() {
 	sync.unlock(&app.files.lock)
 	sync.lock(&inbox.lock)
 	all_here := inbox.busy == 0 // videos added together wait for each other and come in order: part 1 first
+	if all_here && len(inbox.titles) > 0 do edit_end(true) // the lists move, and a text being edited is in them
 	if all_here do slice.stable_sort_by(inbox.titles[:], proc(a, b: Title) -> bool {return name_before(a.name, b.name)})
 	if all_here do for t in inbox.titles {
 		remember()
@@ -163,7 +173,10 @@ take_answers :: proc() {
 		arrange(&app.p)
 		flow.fitted = false
 	}
-	for e in inbox.errors do say(e)
+	for e in inbox.errors {
+		say(e)
+		delete(e)
+	}
 	if all_here do clear(&inbox.titles)
 	clear(&inbox.errors)
 	sync.unlock(&inbox.lock)

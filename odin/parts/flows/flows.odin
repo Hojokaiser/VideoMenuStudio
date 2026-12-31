@@ -337,8 +337,10 @@ guess :: proc(p: ^Project, m: ^Menu, b: Button, f, hub: string) -> Target {
 		main = flow_main(p, f)
 		if main == "" || main == m.id do for &q in p.menus do if q.id != m.id && !is_scenes(q) && about(p, &q) == f do main = q.id
 	}
+	named := false // “Exit Through the Gift Shop” is a movie
+	for q in p.titles do named |= low(q.name) == s
 	switch {
-	case starts(s, {"quit", "exit", "stop"}): return STOP
+	case starts(s, {"quit", "exit", "stop"}) && !named: return STOP
 	case starts(s, {"next"}) && here >= 0 && here + 1 < len(pages): return to_menu(pages[here + 1])
 	case starts(s, {"previous", "prev"}) && here > 0: return to_menu(pages[here - 1])
 	case starts(s, {"main menu", "back", "menu", "top menu"}):
@@ -373,15 +375,22 @@ guess :: proc(p: ^Project, m: ^Menu, b: Button, f, hub: string) -> Target {
 // Connects everything that leads nowhere, in one flow or ("") in all of them. Working links are left alone.
 flow_connect :: proc(p: ^Project, only: string) {
 	before, was := broken(p), app.dirty
+	redo := app.redo
+	app.redo = {}
 	remember()
 	tidy := join(p, only)
 	if tidy do arrange(p)
 	flow.fitted &= !tidy
+	defer {
+		for s in redo do delete(s)
+		delete(redo)
+	}
 	after := broken(p)
 	switch {
 	case before == 0 && !tidy:
 		delete(pop(&app.undo)) // nothing was changed
 		app.dirty = was
+		app.redo, redo = redo, {}
 		say("Everything is connected already.")
 	case after == 0: say("Everything is connected now.")
 	case after < before: say(fmt.tprintf("Connected. %d still need you: drag their red dots to a card.", after))
@@ -441,14 +450,14 @@ join :: proc(p: ^Project, only: string) -> (tidy: bool) { // true when there are
 			add_row(&p.menus[0], "Quit", STOP)
 			for t in p.titles {
 				page := flow_main(p, t.id)
-				add_row(&p.menus[0], t.name, to_menu(page) if page != "" else to_title(t.id))
+				add_movie(p, hub, t.name, to_menu(page) if page != "" else to_title(t.id))
 				if page != "" do add_row(menu_by_id(p, page), "All movies", to_menu(hub))
 			}
 			p.first = to_menu(hub)
 			tidy = true
 		} else do for id in lost do if only == "" || id == only {
 			page := flow_main(p, id)
-			add_row(menu_by_id(p, hub), title_by_id(p, id).name, to_menu(page) if page != "" else to_title(id))
+			add_movie(p, hub, title_by_id(p, id).name, to_menu(page) if page != "" else to_title(id))
 		}
 		buttons_follow(p)
 	}

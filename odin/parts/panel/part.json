@@ -1,6 +1,6 @@
 {
  "name": "Settings panel",
- "version": "1.4",
+ "version": "1.5",
  "about": "Settings on the right",
- "notes": "Order and delete movies, Auto connect, quick backgrounds"
+ "notes": "Asks the disk less often"
 }

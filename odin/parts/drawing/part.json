@@ -1,6 +1,6 @@
 {
  "name": "Drawing",
- "version": "1.2",
+ "version": "1.3",
  "about": "Shapes, text and pictures on screen",
- "notes": "Much lighter on older PCs: only what changes is drawn again"
+ "notes": "Photos taken sideways stand upright"
 }

@@ -43,7 +43,7 @@ def enc_size(n, width=None):
 
 def el(name, *payload):
     """Element from bytes / str / int / list-of-bytes payloads."""
-    out = b""
+    parts = []
     for p in payload:
         if isinstance(p, str):
             p = p.encode()
@@ -51,7 +51,8 @@ def el(name, *payload):
             p = p.to_bytes(max(1, (p.bit_length() + 7) // 8), "big")
         elif isinstance(p, (list, tuple)):
             p = b"".join(p)
-        out += p
+        parts.append(p)
+    out = b"".join(parts)
     return enc_id(ID[name] if isinstance(name, str) else name) + enc_size(len(out)) + out
 
 

@@ -25,10 +25,13 @@ slot :: proc(i, n: int) -> (y, h: f32) { // place in a vertical list under the h
 }
 
 @(private = "file")
+letters :: proc(h: f32) -> f32 {return min(28, f32(int(h * 0.62)))} // low buttons need smaller ones
+
+@(private = "file")
 stack :: proc(rows: []Row) -> (out: [dynamic]Button) {
 	for r, i in rows {
 		y, h := slot(i, len(rows))
-		append(&out, new_button(r.label, r.to, 362, y, h = h))
+		append(&out, new_button(r.label, r.to, 362, y, h = h, size = letters(h)))
 	}
 	return
 }
@@ -43,6 +46,32 @@ add_row :: proc(m: ^Menu, label: string, to: Target) {
 	if plain do stack_again(m)
 }
 
+// Adds a movie to a shared page. When that is full, a page with more movies follows it.
+add_movie :: proc(p: ^Project, id, label: string, to: Target) {
+	MORE :: "More movies ▶"
+	FULL :: 12 // more would be too small to read
+	id := id
+	for _ in 0 ..< 100 {
+		m := menu_by_id(p, id)
+		if m == nil do return
+		next := ""
+		for b in m.buttons do if b.label == MORE && b.target.kind == .Menu && menu_by_id(p, b.target.id) != nil do next = b.target.id
+		if next == "" && len(m.buttons) < FULL - 1 {
+			add_row(m, label, to)
+			return
+		}
+		if next == "" {
+			more := new_menu(strings.concatenate({m.name, " +"}), m.heading)
+			more.hub, more.bg_color, more.accent, more.fg, more.bg_image, more.bg_video = m.hub, m.bg_color, m.accent, m.fg, m.bg_image, m.bg_video
+			more.buttons = stack({{"◀ Back", to_menu(id)}, {"Quit", STOP}})
+			next = more.id
+			add_row(m, MORE, to_menu(next))
+			append(&p.menus, more)
+		}
+		id = next
+	}
+}
+
 // Are the buttons still one simple list, as this program makes it?
 stacked :: proc(m: ^Menu) -> bool {
 	for b in m.buttons do if b.x != 362 || b.thumb != "" do return false
@@ -52,6 +81,7 @@ stack_again :: proc(m: ^Menu) {
 	for &b, i in m.buttons {
 		b.x, b.w = 362, 300
 		b.y, b.h = slot(i, len(m.buttons))
+		b.size = min(b.size, letters(b.h))
 	}
 }
 
@@ -63,7 +93,7 @@ add_title :: proc(p: ^Project, t: Title) {
 		main := menu_by_id(p, p.first.id)
 		if main == nil do main = &p.menus[0]
 		t.end = to_menu(main.id)
-		add_row(main, t.name, to_title(t.id))
+		add_movie(p, main.id, t.name, to_title(t.id))
 	}
 }
 
@@ -71,7 +101,7 @@ add_title :: proc(p: ^Project, t: Title) {
 own_flow :: proc(p: ^Project, t: ^Title) {
 	alone := len(p.menus) == 0
 	hub := ""
-	for m in p.menus do if m.hub do hub = m.id
+	for m in p.menus do if m.hub && hub == "" do hub = m.id
 	if !alone && hub == "" {
 		h := new_menu("All movies")
 		h.hub = true
@@ -101,7 +131,7 @@ own_flow :: proc(p: ^Project, t: ^Title) {
 	append(&p.menus, menu)
 	append(&p.menus, ..pages)
 	t.end = to_menu(menu.id)
-	if hub != "" do add_row(menu_by_id(p, hub), t.name, to_menu(menu.id))
+	if hub != "" do add_movie(p, hub, t.name, to_menu(menu.id))
 	else do p.first = to_menu(menu.id)
 }
 
