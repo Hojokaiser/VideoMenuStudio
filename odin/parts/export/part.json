@@ -1,6 +1,6 @@
 {
  "name": "Export",
- "version": "1.4",
+ "version": "1.5",
  "about": "The export page: shows the installed formats",
- "notes": "Shows every format that is installed, and says what a format still needs"
+ "notes": "Ends with the program, also when it is ended by force"
 }

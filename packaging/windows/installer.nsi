@@ -1,4 +1,4 @@
-; Windows installer of Video Menu Studio. Made by ../../package.sh installer
+; Windows installer of Video Menu Studio. Made by ../../odin/package.sh installer
 Target amd64-unicode
 SetCompressor /SOLID lzma
 !include MUI2.nsh

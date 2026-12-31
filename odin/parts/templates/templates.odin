@@ -381,9 +381,12 @@ answers :: proc(t: ^Template) {
 	if add != "" do templates_add(add)
 	if share != "" && t.file != "" {
 		if !strings.has_suffix(share, ".menutemplate") do share = strings.concatenate({share, ".menutemplate"}, context.temp_allocator)
-		data, err := os.read_entire_file_from_path(t.file, context.allocator)
-		defer delete(data)
-		say(fmt.tprintf("Saved %s", filepath.base(share)) if err == nil && store(share, data) else "The file could not be saved there.")
+		data, err := os.read_entire_file_from_path(t.file, context.temp_allocator)
+		d: Design_File
+		bad := json.unmarshal(data, &d, allocator = context.temp_allocator)
+		d.bg_video = "" // a file on this computer: its folders are nobody else's business
+		out, wrong := json.marshal(d, {}, context.temp_allocator)
+		say(fmt.tprintf("Saved %s", filepath.base(share)) if err == nil && bad == nil && wrong == nil && store(share, out) else "The file could not be saved there.")
 	}
 }
 

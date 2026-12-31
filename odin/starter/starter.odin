@@ -187,6 +187,7 @@ main :: proc() {
 	_ = os.make_directory_all(in_data("parts"))
 	if len(os.args) < 2 || os.args[1] != "--parts-run" do os.exit(watch())
 	host.args = os.args[2:]
+	end_with_watcher()
 	if !find_parts() {
 		fmt.eprintln("Parts of the program are missing. Please download it again.")
 		os.exit(1)

@@ -7,7 +7,7 @@
 Works out by itself which functions the parts call in each other. Their numbers are kept in functions.json;
 a change that would break parts people already have is refused.
 """
-import hashlib, json, pathlib, re, shutil, sys, zlib
+import hashlib, json, os, pathlib, re, shutil, sys, zlib
 
 root = pathlib.Path(__file__).resolve().parent.parent
 memory, known = root / "functions.json", root / "released.json"
@@ -170,7 +170,8 @@ start :: proc "c" (h: ^Host) {{
     s = out / "starter"
     shutil.rmtree(s, ignore_errors=True)
     s.mkdir()
-    shutil.copy(root / "starter/starter.odin", s)
+    for f in (root / "starter").glob("*.odin"):
+        shutil.copy(f, s)
     shutil.copy(root / "common/host.odin", s)
 
 
@@ -178,6 +179,10 @@ def pack(libs, out):
     out.mkdir(parents=True, exist_ok=True)
     before = json.loads(known.read_text()) if known.exists() else {}
     index, bad = [], []
+    # what no part can bring: those who have an older program are told about the full download
+    starter = hashlib.sha256(b"".join(f.read_bytes() for f in [*sorted((root / "starter").glob("*.odin")), root / "common/host.odin"])).hexdigest()
+    if before.get("(starter)", {}).get("content") != starter:
+        before["(starter)"] = {"version": os.environ.get("VERSION", "0"), "content": starter}
     for p, i in parts.items():
         files = sorted((root / "parts" / p).glob("*.odin")) + sorted(f for f in (root / "parts" / p).glob("*/*") if f.is_file()) + extras(p) + sealed(p)
         content = hashlib.sha256(b"".join(f.name.encode() + b"\0" + f.read_bytes() for f in files)).hexdigest()
@@ -207,7 +212,7 @@ def pack(libs, out):
         version, platform = re.fullmatch(r"ffmpeg-([\d.]+)-(.+)\.zip", f.name).groups()
         tools.append({"id": "ffmpeg", "name": "FFmpeg", "version": version, "platform": platform, "file": f.name,
                       "size": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
-    (out / "index.json").write_text(json.dumps({"parts": index, "tools": tools}, indent=1, ensure_ascii=False))
+    (out / "index.json").write_text(json.dumps({"parts": index, "tools": tools, "app": {"version": before["(starter)"]["version"]}}, indent=1, ensure_ascii=False))
     if "--release" in sys.argv:
         if wrong:
             sys.exit("Not released:\n  " + "\n  ".join(wrong))

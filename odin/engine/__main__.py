@@ -12,7 +12,6 @@ Every line it prints is one JSON object: {at, doing} while it works, and at the 
 import importlib
 import json
 import os
-import signal
 import sys
 import time
 
@@ -28,8 +27,21 @@ class Stopped(Exception):
 
 
 def tell(**what):
-    sys.stdout.buffer.write(json.dumps(what).encode() + b"\n")
-    sys.stdout.buffer.flush()
+    try:
+        sys.stdout.buffer.write(json.dumps(what).encode() + b"\n")
+        sys.stdout.buffer.flush()
+    except OSError:                       # the program was closed
+        ended()
+
+
+over = False
+
+
+def ended(*_):                            # once: tidying up must not be interrupted
+    global over
+    if not over:
+        over = True
+        raise Stopped
 
 
 def project():
@@ -49,7 +61,7 @@ def follow(stop):
         if now - last[0] > 0.08:
             last[0] = now
             if os.path.exists(stop):
-                raise Stopped
+                ended()
             tell(at=max(0, min(1, part)), doing=doing)
     return progress
 
@@ -57,7 +69,10 @@ def follow(stop):
 def main():
     from menustudio import host
     if command == "play":
-        return tell(ok=host.play(rest[0]), text="", notes=[])
+        return tell(ok=host.play(rest[0]), text="", notes=[])      # VLC is a program of its own and stays open
+    host.end_with_parent(rest[3] if command == "make" else "", ended)
+    if command == "make":
+        host.step_aside()
     if command == "watch":
         from menustudio import player
         return player.play(rest[0], lambda url: tell(ok=True, text=url, notes=[]))
@@ -69,20 +84,13 @@ def main():
     tell(ok=True, text=text, notes=notes)
 
 
-def ended(*_):
-    raise Stopped
-
-
-if __name__ == "__main__":                # worker processes read this file too
-    signal.signal(signal.SIGTERM, ended)  # tidy up also when the computer shuts down
+if __name__ == "__main__":
     try:
         main()
     except Stopped:
         tell(ok=False, text="", notes=[])
-    except BrokenPipeError:               # the program was closed
-        os._exit(1)
     except ModuleNotFoundError as e:
         tell(ok=False, text="Pillow, Python's picture library, is missing: install python3-pil, or use a packaged version."
              if e.name == "PIL" else f"A part of the export is missing: {e.name}", notes=[])
-    except Exception as e:                # shown to the user instead of an export that never ends
-        tell(ok=False, text=str(e) or type(e).__name__, notes=[])
+    except Exception as e:                # also from FFmpeg being ended while stopping; else shown to the user instead of an export that never ends
+        tell(ok=False, text="" if over else str(e) or type(e).__name__, notes=[])

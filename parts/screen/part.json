@@ -1,9 +1,0 @@
-{
- "id": "screen",
- "name": "Screen helpers",
- "version": "1.0",
- "about": "Shared drawing helpers for the window",
- "needs": {
-  "drawing": "1.0"
- }
-}

@@ -46,7 +46,11 @@ toolbar :: proc(r: Rect) {
 		templates_open(!templates_shown())
 	}
 	right := r.w - 12
-	if button("parts", "Components", {right - 282, 9, 102, 34}, app.page == .Components && plain, tip = "The parts of this program, and their updates") do go(.Components)
+	if button("parts", "Components", {right - 282, 9, 102, 34}, app.page == .Components && plain, tip = "The parts of this program, and their updates" if registry.news == 0 else "Updates are waiting") do go(.Components)
+	if registry.news > 0 { // a small dot, and never more than that
+		circle({right - 183, 12}, 8, {0.93, 0.6, 0.2, 1})
+		text(fmt.tprint(registry.news), {right - 183, 12}, 11, DARK, true, align = .Centre)
+	}
 	if button("test", "▶ Test", {right - 172, 9, 78, 34}, test.on, tip = "Try the menus from the start") {
 		templates_open(false)
 		export_open(false)
@@ -123,13 +127,24 @@ shortcuts :: proc() {
 	}
 }
 
+// The window shows itself again although nothing in it changed: it was covered, resized, or came back.
+@(private = "file")
+redraw := true
+// Screens smaller than the smallest layout get everything a little smaller. 1 on all others.
+@(private = "file")
+small: f32 = 1
+@(private = "file")
+SMALLEST :: V2{1120, 600}
+
 handle :: proc(e: ^sdl.Event) {
+	if e.type >= .WINDOW_FIRST && e.type <= .WINDOW_LAST do redraw = true
+	if e.type == .RENDER_TARGETS_RESET || e.type == .RENDER_DEVICE_RESET do draw_again(e.type == .RENDER_DEVICE_RESET)
 	if e.type == .DROP_FILE && !credit_genuine() do return
 	#partial switch e.type {
-	case .QUIT: if may_leave() do app.quit = true
-	case .MOUSE_MOTION: ui.mouse = {e.motion.x, e.motion.y}
+	case .QUIT: if may_stop() && may_leave() do app.quit = true
+	case .MOUSE_MOTION: ui.mouse = V2{e.motion.x, e.motion.y} / small
 	case .MOUSE_BUTTON_DOWN, .MOUSE_BUTTON_UP:
-		ui.mouse = {e.button.x, e.button.y}
+		ui.mouse = V2{e.button.x, e.button.y} / small
 		if e.button.button == 1 {
 			if e.type == .MOUSE_BUTTON_DOWN do ui.down, ui.pressed, ui.double, ui.active = true, true, e.button.clicks == 2, 0
 			else do ui.down, ui.released = false, true
@@ -146,7 +161,7 @@ handle :: proc(e: ^sdl.Event) {
 			go(app.page)
 			dvd_read(path)
 		} else if backgrounds_shown() do background_file(path)
-		else if design_drop(path, {e.drop.x, e.drop.y}) {
+		else if design_drop(path, V2{e.drop.x, e.drop.y} / small) {
 		} else if strings.has_suffix(path, ".vmspart") do install_parts({path})
 		else if strings.has_suffix(path, ".menutemplate") do templates_add(path)
 		else do add_videos({path})
@@ -161,8 +176,9 @@ one_frame :: proc(ren: ^sdl.Renderer) {
 	w, h, pw, ph: i32
 	sdl.GetWindowSize(app.win, &w, &h)
 	sdl.GetRenderOutputSize(ren, &pw, &ph)
-	app.size = {f32(w), f32(h)}
-	frame_begin(f32(pw), f32(ph), f32(pw) / f32(max(1, w)))
+	small = clamp(min(f32(w) / SMALLEST.x, f32(h) / SMALLEST.y), 0.5, 1)
+	app.size = V2{f32(w), f32(h)} / small
+	frame_begin(f32(pw), f32(ph), f32(pw) / f32(max(1, w)) * small)
 	if !credit_genuine() {
 		changed_draw()
 		flush()
@@ -234,11 +250,16 @@ window_start :: proc(h: ^Host) -> bool {
 	if genuine do into_app_grid()
 	_ = sdl.SetAppMetadata("Video Menu Studio", "2.0", "io.github.hojokaiser.VideoMenuStudio")
 	ren: ^sdl.Renderer
-	if !sdl.Init({.VIDEO}) || !sdl.CreateWindowAndRenderer("Video Menu Studio", 1360, 820, {.RESIZABLE, .HIGH_PIXEL_DENSITY}, &app.win, &ren) {
+	started := sdl.Init({.VIDEO})
+	ww, wh: i32 = 1360, 820
+	if room: sdl.Rect; started && sdl.GetDisplayUsableBounds(sdl.GetPrimaryDisplay(), &room) && room.w > 0 { // the title bar needs its place too
+		ww, wh = clamp(room.w - 16, 640, ww), clamp(room.h - 48, 400, wh)
+	}
+	if !started || !sdl.CreateWindowAndRenderer("Video Menu Studio", ww, wh, {.RESIZABLE, .HIGH_PIXEL_DENSITY}, &app.win, &ren) {
 		fmt.eprintln("Could not open a window:", sdl.GetError())
 		return false
 	}
-	sdl.SetWindowMinimumSize(app.win, 1120, 600)
+	sdl.SetWindowMinimumSize(app.win, min(i32(SMALLEST.x), ww), min(i32(SMALLEST.y), wh))
 	when ODIN_OS != .Windows { // Windows takes it from the program file; GNOME needs an entry in the app grid (install.sh)
 		icon := #load("icon/icon.rgba")
 		if s := sdl.CreateSurfaceFrom(128, 128, .RGBA32, raw_data(icon), 512); s != nil {
@@ -285,11 +306,12 @@ window_step :: proc() -> bool {
 	// one press or release per frame, so that quick clicks are not lost
 	for !ui.pressed && !ui.released && sdl.PollEvent(&e) do handle(&e)
 	if ui.pressed || ui.released do app.more = max(app.more, 1)
-	sdl.SetRenderDrawColor(ren, 0, 0, 0, 255)
-	sdl.RenderClear(ren)
 	one_frame(ren)
-	if script.shot != "" do script_shot(ren)
-	sdl.RenderPresent(ren)
+	if frame_draw(redraw || script.shot != "") {
+		if script.shot != "" do script_shot(ren)
+		sdl.RenderPresent(ren)
+	} else do sdl.Delay(5) // nothing to show, so the screen sets no pace
+	redraw = false
 	if ui.again do app.more = max(app.more, 2)
 	ui.again = false
 	end_input()
@@ -297,7 +319,26 @@ window_step :: proc() -> bool {
 	return true
 }
 
+// Asks before closing ends an export or the copy of a disc.
+@(private = "file")
+may_stop :: proc() -> bool {
+	if script.on || (!export_busy() && !dvd_busy()) do return true
+	buttons := [2]sdl.MessageBoxButtonData{{{.RETURNKEY_DEFAULT, .ESCAPEKEY_DEFAULT}, 0, "Keep going"}, {{}, 1, "Stop it and close"}}
+	box := sdl.MessageBoxData{window = app.win, title = "Still working", message = "Your export or disc copy is not finished yet. Closing stops it, and removes the unfinished files.", numbuttons = 2, buttons = &buttons[0]}
+	hit: i32
+	return sdl.ShowMessageBox(box, &hit) && hit == 1
+}
+
+// Nothing goes on after the window is closed: exports end first, then the small helpers. The export code
+// also watches this program and ends with it, whatever happens.
 window_end :: proc() -> int {
+	if app.win != nil do sdl.HideWindow(app.win)
+	if export_busy() || dvd_busy() {
+		for name in ([2]string{"stop", "stop-dvd"}) do _ = os.write_entire_file(fmt.tprintf("%s/engine/%s-%d", host.data_dir, name, os.get_pid()), "")
+		for i := 0; i < 160 && (export_busy() || dvd_busy()); i += 1 do sdl.Delay(50)
+		for name in ([2]string{"stop", "stop-dvd"}) do _ = os.remove(fmt.tprintf("%s/engine/%s-%d", host.data_dir, name, os.get_pid()))
+	}
+	for i := 0; i < 10 && end_helpers() > 0; i += 1 do sdl.Delay(40) // they tidy up when their helper is gone
 	sdl.Quit()
 	return app.code
 }
@@ -353,6 +394,7 @@ script_step :: proc(ren: ^sdl.Renderer) {
 	case "template": templates_add(l[9:])
 	case "drop": if !design_drop(strings.join(w[3:], " ", context.temp_allocator), {n(w[1]), n(w[2])}) do fmt.println("not dropped")
 	case "background": background_file(l[11:])
+	case "lost": draw_again(true)
 	case "undo": step_back(&app.undo, &app.redo)
 	case "page": app.page = .Components if w[1] == "components" else .Flow
 	case "say": fmt.println(app.message)

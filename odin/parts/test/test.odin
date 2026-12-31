@@ -50,6 +50,7 @@ test_start :: proc(at: Target) {
 		return
 	}
 	test.on = true
+	for s in test.path do delete(s)
 	clear(&test.path)
 	test_go(at)
 }

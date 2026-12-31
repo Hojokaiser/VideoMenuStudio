@@ -111,7 +111,7 @@ store() { # the package for the Microsoft Store
   python3 "$P/windows/msix.py" pack "$W/store" "$V" "$DIST/$N-store.msix"
 }
 
-parts() { python3 tools/parts.py pack bin/parts "$DIST/odin/parts" $RELEASE; } # small update files, one per part, and their list
+parts() { VERSION=$V python3 tools/parts.py pack bin/parts "$DIST/odin/parts" $RELEASE; } # small update files, one per part, and their list
 
 for x in "${WHAT[@]}"; do "$x"; done
 cd "$DIST"; ls *"$V"* >/dev/null 2>&1 && sha256sum -- *"$V"* > SHA256SUMS; ls -lh *"$V"* 2>/dev/null || true

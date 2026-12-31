@@ -13,6 +13,7 @@ odin/tools/check_mkv.py checks the result against the standard.
 """
 import base64
 import concurrent.futures as cf
+import contextlib
 import json
 import math
 import os
@@ -451,6 +452,26 @@ def fix_cluster(raw, at, shift):
     return raw
 
 
+HAS_NAME = re.compile(r"/|\\\\|[A-Za-z]:[\\/]|file:", re.I)      # how a full path starts, on every system
+
+
+def shareable(p, films):
+    """The project as it goes into the new file. Anybody can read it there, so it names files but never their folders."""
+    def clean(x, key=""):
+        if isinstance(x, dict):
+            return {k: clean(v, k) for k, v in x.items()}
+        if isinstance(x, list):
+            return [clean(v, key) for v in x]
+        if isinstance(x, str) and key not in ("name", "heading", "label", "text") and HAS_NAME.match(x):
+            return None if key == "thumb" else re.split(r"[\\/]", x)[-1]
+        return x
+    out = clean(p)
+    for t, name in zip(out["titles"], films):
+        t["path"] = name
+        t.pop("subs", None)            # they are inside the film now
+    return dict(out, films=films)
+
+
 def project_in(segs, path):
     for s in reversed(segs):          # older versions wrote the films and the menu into one file
         for i, f, _ in children(s.get("Attachments") or b""):
@@ -465,10 +486,25 @@ def read_project(path):
         _, segs = open_segments(path)
     except (MatroskaError, OSError):
         return None
-    return project_in(segs, path)
+    p = project_in(segs, path)
+    if p and len(segs) == 1:           # the films are beside the menu
+        for t in p.get("titles") or ():
+            if t.get("path") and not HAS_NAME.match(t["path"]):
+                t["path"] = os.path.join(os.path.dirname(os.path.abspath(path)), t["path"])
+    return p
 
 
 # ---------------------------------------------------------------- export
+@contextlib.contextmanager
+def dropped(ex):
+    """When something fails or the export is stopped, work that has not begun is not begun."""
+    try:
+        yield
+    except BaseException:
+        ex.shutdown(wait=False, cancel_futures=True)
+        raise
+
+
 def export(p, dest, progress=lambda frac, text: None):
     problems = check(p)
     if problems:
@@ -562,7 +598,7 @@ def export(p, dest, progress=lambda frac, text: None):
             return num[up if left == k else left], num[down if right == k else right]
         states, plan, pages, at = [], [], {}, 0
         workers = max(1, min(4, (os.cpu_count() or 2) // 2))
-        with cf.ThreadPoolExecutor(workers) as ex:
+        with cf.ThreadPoolExecutor(workers) as ex, dropped(ex):
             plan.append((ex.submit(encode_state, None, None, tmp, "black", 2000),
                          ex.submit(encode_audio, None, tmp, "ablack", 2000), b"", 2000, None))
             for mi, m in enumerate(menus):
@@ -613,7 +649,7 @@ def export(p, dest, progress=lambda frac, text: None):
                      landing(stop_pgc, ""), atom(next(serial), "", 40 * MS, 120 * MS))
 
         files = film_names([t["name"] for t in p["titles"]], os.path.basename(dest))
-        saved = dict(p, films=files)
+        saved = shareable(p, files)
         from . import webmenu             # the same menu as a web page, for the menu player
         mhead, mclusters = menu_segment(states, muid, json.dumps(saved).encode(), base,
                                         webmenu.page(webmenu.describe(p, motion.entering)), nothing + 62000, edition)

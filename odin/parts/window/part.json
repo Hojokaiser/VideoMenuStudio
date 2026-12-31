@@ -1,6 +1,6 @@
 {
  "name": "Window",
- "version": "1.8",
+ "version": "1.9",
  "about": "Toolbar, mouse and keys",
- "notes": "Opens a film with its menu: video-menu-studio --play film.mkv"
+ "notes": "Fits small screens, and closing stops everything it started"
 }

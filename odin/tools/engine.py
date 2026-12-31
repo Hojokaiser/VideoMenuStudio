@@ -1,4 +1,4 @@
-"""Packs the export code of the Python edition into the parts export, player, open-dvd and the makers. The same input gives the same files."""
+"""Packs the export code into the parts export, player, open-dvd and the makers. The same input gives the same files."""
 import pathlib, zipfile
 
 here = pathlib.Path(__file__).resolve().parent.parent

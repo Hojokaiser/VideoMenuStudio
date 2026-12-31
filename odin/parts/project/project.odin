@@ -5,6 +5,7 @@ package vms
 
 import "base:runtime"
 import "core:math"
+import "core:mem"
 import "core:strings"
 import "core:encoding/json"
 import "core:fmt"
@@ -47,7 +48,36 @@ objects :: proc(o: json.Object, k: string) -> []json.Value {
 	return a[:] if ok else nil
 }
 
+// Every project that is read has memory of its own, for all its texts and lists. An older one is given back
+// when this many newer ones were read, because the window may still point into the last few.
+KEPT :: 24
+@(private = "file")
+memory: struct {old: [KEPT]^mem.Dynamic_Arena, at: int}
+
 project_parse :: proc(data: string) -> (p: Project, ok: bool) {
+	a := new(mem.Dynamic_Arena)
+	mem.dynamic_arena_init(a, block_size = 32 << 10, out_band_size = 8 << 10)
+	{
+		context.allocator = mem.dynamic_arena_allocator(a)
+		p, ok = parse(data)
+	}
+	if !ok {
+		mem.dynamic_arena_destroy(a)
+		free(a)
+		return {}, false
+	}
+	if old := memory.old[memory.at]; old != nil {
+		mem.dynamic_arena_destroy(old)
+		free(old)
+	}
+	memory.old[memory.at] = a
+	memory.at = (memory.at + 1) % KEPT
+	return
+}
+
+@(private = "file")
+parse :: proc(data: string) -> (p: Project, ok: bool) {
+	p.pos = make(map[string]V2)
 	v, err := json.parse_string(data, .JSON, true)
 	if err != nil do return
 	p.raw = v.(json.Object) or_return

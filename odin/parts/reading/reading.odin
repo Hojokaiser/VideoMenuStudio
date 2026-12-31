@@ -12,6 +12,7 @@ import "core:strconv"
 import "core:sync"
 import "core:thread"
 import "core:time"
+import sdl "vendor:sdl3"
 
 add_videos :: proc(paths: []string) {
 	job :: proc(data: rawptr) {
@@ -79,9 +80,10 @@ read_title :: proc(path: string) -> (t: Title, problem: string) {
 	dir, _ := filepath.join({base, "video-menu-studio"}, context.temp_allocator)
 	_ = os.make_directory_all(dir)
 	stamp, _ := os.last_write_time_by_name(path)
-	for i := 0; i < len(want); i += 4 {
+	at_once := clamp(int(sdl.GetNumLogicalCPUCores()), 1, 4)
+	for i := 0; i < len(want); i += at_once {
 		running: [4]os.Process
-		group := want[i:min(i + 4, len(want))]
+		group := want[i:min(i + at_once, len(want))]
 		for w, j in group {
 			key := hash.fnv64a(transmute([]u8)fmt.tprintf("%s|%d|%d", path, time.to_unix_nanoseconds(stamp), w.ms))
 			file := fmt.aprintf("%s/o%016x.jpg", dir, key)

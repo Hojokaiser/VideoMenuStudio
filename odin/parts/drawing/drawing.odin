@@ -1,11 +1,13 @@
 package vms
 
 // Drawing: smooth shapes, sharp text at every zoom, and pictures. Everything becomes triangles in one
-// list, which goes to the graphics card when the picture or the clip area changes.
+// list. At the end of a frame it is compared with the frame before, and only the area that differs is drawn
+// again. So a PC without a good graphics card has little to do, and none has work when nothing changes.
 
 import "core:math"
 import "core:math/linalg"
 import "core:os"
+import "core:slice"
 import "core:strings"
 import sdl "vendor:sdl3"
 import stbi "vendor:stb/image"
@@ -13,6 +15,7 @@ import stbtt "vendor:stb/truetype"
 
 draw_init :: proc(ren: ^sdl.Renderer) -> bool {
 	gr.ren = ren
+	if ram := sdl.GetSystemRAM(); ram > 0 && ram < 5000 do room = 48 << 20
 	names := [Face]string{.Regular = "Lato-Regular.ttf", .Bold = "Lato-Bold.ttf", .Fallback = "DejaVuSans.ttf"} // the last has arrows and signs Lato does not have
 	for &f, i in gr.fonts {
 		data, err := os.read_entire_file_from_path(strings.concatenate({host.app_dir, "/fonts/", names[i]}, context.temp_allocator), context.allocator)
@@ -20,10 +23,15 @@ draw_init :: proc(ren: ^sdl.Renderer) -> bool {
 		gr.faces[i] = data
 		stbtt.InitFont(&f, raw_data(data), 0)
 	}
-	gr.atlas = sdl.CreateTexture(ren, .RGBA32, .STATIC, ATLAS, ATLAS)
+	atlas_new()
+	return true
+}
+
+@(private = "file")
+atlas_new :: proc() {
+	gr.atlas = sdl.CreateTexture(gr.ren, .RGBA32, .STATIC, ATLAS, ATLAS)
 	sdl.SetTextureBlendMode(gr.atlas, sdl.BLENDMODE_BLEND)
 	atlas_reset()
-	return true
 }
 
 @(private = "file")
@@ -41,10 +49,171 @@ WHITE :: sdl.FPoint{2.0 / ATLAS, 2.0 / ATLAS}
 
 flush :: proc() {
 	if len(gr.idx) > 0 {
-		sdl.RenderGeometry(gr.ren, gr.tex, raw_data(gr.verts), i32(len(gr.verts)), raw_data(gr.idx), i32(len(gr.idx)))
+		b := Batch{gr.tex, clip_px(), len(now.verts), len(now.idx), 0, 0}
+		append(&now.verts, ..gr.verts[:])
+		append(&now.idx, ..gr.idx[:])
+		b.verts, b.idx = len(gr.verts), len(gr.idx)
+		append(&now.batches, b)
 	}
 	clear(&gr.verts)
 	clear(&gr.idx)
+}
+
+// ---------------------------------------------------------------- only what changed
+@(private = "file")
+Batch :: struct {tex: ^sdl.Texture, clip: sdl.Rect, v0, i0, verts, idx: int}
+@(private = "file")
+Frame :: struct {verts: [dynamic]sdl.Vertex, idx: [dynamic]i32, batches: [dynamic]Batch}
+@(private = "file")
+now, before: Frame
+@(private = "file")
+canvas: ^sdl.Texture // the finished picture of the window
+@(private = "file")
+canvas_size: [2]i32
+@(private = "file")
+whole := true // draw everything: the frame before says nothing
+@(private = "file")
+begun: bool // a part of this frame is on the canvas already
+
+@(private = "file")
+clip_px :: proc() -> sdl.Rect {
+	r := gr.clip
+	return {i32(r.x), i32(r.y), i32(math.ceil(r.w)), i32(math.ceil(r.h))}
+}
+
+// Paints what was collected, cut off at `cut`.
+@(private = "file")
+paint :: proc(cut: sdl.Rect) {
+	for b in now.batches {
+		c := sdl.Rect{max(b.clip.x, cut.x), max(b.clip.y, cut.y), 0, 0}
+		c.w = min(b.clip.x + b.clip.w, cut.x + cut.w) - c.x
+		c.h = min(b.clip.y + b.clip.h, cut.y + cut.h) - c.y
+		if c.w <= 0 || c.h <= 0 do continue
+		sdl.SetRenderClipRect(gr.ren, &c)
+		sdl.RenderGeometry(gr.ren, b.tex, raw_data(now.verts[b.v0:]), i32(b.verts), raw_data(now.idx[b.i0:]), i32(b.idx))
+	}
+	sdl.SetRenderClipRect(gr.ren, nil)
+}
+
+@(private = "file")
+clear_frame :: proc(f: ^Frame) {
+	clear(&f.verts)
+	clear(&f.idx)
+	clear(&f.batches)
+}
+
+// Around all triangles that are not in both frames. Empty (low > high) if they are the same.
+@(private = "file")
+changed :: proc() -> (low, high: V2) {
+	low, high = {max(f32), max(f32)}, {min(f32), min(f32)}
+	add :: proc(f: ^Frame, b: Batch, from, to: int, low, high: ^V2) {
+		a, z := V2{max(f32), max(f32)}, V2{min(f32), min(f32)}
+		for i in f.idx[b.i0 + from:b.i0 + to] {
+			p := f.verts[b.v0 + int(i)].position
+			a, z = {min(a.x, p.x), min(a.y, p.y)}, {max(z.x, p.x), max(z.y, p.y)}
+		}
+		if a.x > z.x do return
+		c := b.clip
+		a, z = {max(a.x, f32(c.x)), max(a.y, f32(c.y))}, {min(z.x, f32(c.x + c.w)), min(z.y, f32(c.y + c.h))}
+		if a.x > z.x || a.y > z.y do return
+		low^, high^ = {min(low.x, a.x), min(low.y, a.y)}, {max(high.x, z.x), max(high.y, z.y)}
+	}
+	alike :: proc(a, b: Batch) -> bool {
+		return a.tex == b.tex && a.clip == b.clip && a.verts == b.verts && a.idx == b.idx &&
+			slice.equal(now.idx[a.i0:][:a.idx], before.idx[b.i0:][:b.idx]) && slice.equal(now.verts[a.v0:][:a.verts], before.verts[b.v0:][:b.verts])
+	}
+	n, m, from := len(now.batches), len(before.batches), 0
+	for from < min(n, m) && alike(now.batches[from], before.batches[from]) do from += 1
+	for n > from && m > from && alike(now.batches[n - 1], before.batches[m - 1]) do n, m = n - 1, m - 1
+	for k in from ..< max(n, m) {
+		if k < n && k < m && now.batches[k].tex == before.batches[k].tex && now.batches[k].clip == before.batches[k].clip {
+			a, b := now.batches[k], before.batches[k]
+			same :: proc(a, b: Batch, i, j: int) -> bool { // one triangle
+				for q in 0 ..< 3 do if now.verts[a.v0 + int(now.idx[a.i0 + i + q])] != before.verts[b.v0 + int(before.idx[b.i0 + j + q])] do return false
+				return true
+			}
+			if a.idx == b.idx {
+				for i := 0; i < a.idx; i += 3 do if !same(a, b, i, i) {
+					add(&now, a, i, i + 3, &low, &high)
+					add(&before, b, i, i + 3, &low, &high)
+				}
+				continue
+			}
+			i, x, y := 0, a.idx, b.idx
+			for i < min(x, y) && same(a, b, i, i) do i += 3
+			for x > i && y > i && same(a, b, x - 3, y - 3) do x, y = x - 3, y - 3
+			add(&now, a, i, x, &low, &high)
+			add(&before, b, i, y, &low, &high)
+			continue
+		}
+		if k < n do add(&now, now.batches[k], 0, now.batches[k].idx, &low, &high)
+		if k < m do add(&before, before.batches[k], 0, before.batches[k].idx, &low, &high)
+	}
+	return
+}
+
+// Ends a frame. False if it looks like the one before, so there is nothing to show. again: show it anyway.
+frame_draw :: proc(again: bool) -> bool {
+	flush()
+	w, h: i32
+	sdl.GetRenderOutputSize(gr.ren, &w, &h)
+	all := sdl.Rect{0, 0, w, h}
+	if canvas_size != {w, h} && !begun {
+		if canvas != nil do sdl.DestroyTexture(canvas)
+		canvas = sdl.CreateTexture(gr.ren, .ARGB8888, .TARGET, w, h)
+		if canvas != nil do sdl.SetTextureBlendMode(canvas, sdl.BLENDMODE_NONE)
+		canvas_size, whole = {w, h}, true
+	}
+	cut := all
+	if !whole {
+		low, high := changed()
+		if low.x > high.x {
+			if !again {
+				clear_frame(&now)
+				return false
+			}
+			cut = {}
+		} else if canvas != nil {
+			x, y := max(0, i32(low.x) - 1), max(0, i32(low.y) - 1)
+			cut = {x, y, min(w, i32(high.x) + 2) - x, min(h, i32(high.y) + 2) - y}
+		}
+	}
+	if canvas == nil do cut = all // a very old graphics card: straight to the window
+	if cut.w > 0 && cut.h > 0 {
+		if canvas != nil do sdl.SetRenderTarget(gr.ren, canvas)
+		if !begun do blank(cut)
+		paint(cut)
+		if canvas != nil do sdl.SetRenderTarget(gr.ren, nil)
+	}
+	if canvas != nil do sdl.RenderTexture(gr.ren, canvas, nil, nil)
+	now, before = before, now
+	clear_frame(&now)
+	whole, begun = begun, false // begun: the lists hold only a part of this frame
+	return true
+}
+
+@(private = "file")
+blank :: proc(cut: sdl.Rect) {
+	r := sdl.FRect{f32(cut.x), f32(cut.y), f32(cut.w), f32(cut.h)}
+	sdl.SetRenderDrawColor(gr.ren, 0, 0, 0, 255)
+	sdl.RenderFillRect(gr.ren, &r)
+}
+
+// The graphics card lost what it held. pictures: also the pictures and the letters, so they are made again.
+draw_again :: proc(pictures: bool) {
+	whole = true
+	if !pictures do return
+	if canvas != nil do sdl.DestroyTexture(canvas)
+	canvas, canvas_size = nil, {}
+	for name, p in gr.pictures {
+		if p.tex != nil do sdl.DestroyTexture(p.tex)
+		delete(name)
+	}
+	clear(&gr.pictures)
+	clear(&shown)
+	sdl.DestroyTexture(gr.atlas)
+	gr.tex = nil
+	atlas_new()
 }
 
 use_texture :: proc(t: ^sdl.Texture) {
@@ -56,8 +225,9 @@ use_texture :: proc(t: ^sdl.Texture) {
 
 frame_begin :: proc(w, h, scale: f32) {
 	gr.k, gr.o, gr.loads, gr.more = scale, {0, 0}, 0, false
+	round += 1
+	make_room()
 	gr.clip = {0, 0, w, h}
-	sdl.SetRenderClipRect(gr.ren, nil)
 }
 
 // Everything until pop_view is drawn at `at`, `zoom` times larger, and cut off at `cut`.
@@ -80,8 +250,6 @@ pop_view :: proc(v: View) {
 set_clip :: proc(r: Rect) {
 	flush()
 	gr.clip = r
-	c := sdl.Rect{i32(r.x), i32(r.y), i32(math.ceil(r.w)), i32(math.ceil(r.h))}
-	sdl.SetRenderClipRect(gr.ren, &c)
 }
 
 screen :: proc(p: V2) -> V2 {return p * gr.k + gr.o}
@@ -208,7 +376,14 @@ glyph :: proc(ch: rune, bold: bool, px: f32) -> Glyph {
 	if w > 0 && h > 0 {
 		if gr.shelf.x + w + 1 > ATLAS do gr.shelf = {0, gr.shelf.y + gr.shelf.h + 1, 0}
 		if gr.shelf.y + h + 1 > ATLAS {
-			flush()
+			flush() // what was collected needs the old letters, so it is painted now
+			if canvas != nil do sdl.SetRenderTarget(gr.ren, canvas)
+			all := sdl.Rect{0, 0, canvas_size.x, canvas_size.y}
+			if !begun do blank(all)
+			paint(all)
+			if canvas != nil do sdl.SetRenderTarget(gr.ren, nil)
+			clear_frame(&now)
+			begun, whole = true, true
 			atlas_reset()
 		}
 		grey := make([]u8, w * h, context.temp_allocator)
@@ -284,9 +459,38 @@ paragraph :: proc(s: string, p: V2, w, size: f32, c: Color) -> f32 {
 }
 
 // ---------------------------------------------------------------- pictures
+// Pictures stay in memory while there is room. Beyond that, those that were not shown for the longest time go.
+@(private = "file")
+room := 128 << 20 // less on a PC with little memory
+@(private = "file")
+round: int
+@(private = "file")
+shown: map[string]int // when a picture was last drawn; its names are those of gr.pictures
+
+@(private = "file")
+make_room :: proc() {
+	size: int
+	for _, p in gr.pictures do size += int(p.w * p.h) * 4
+	for size > room {
+		oldest, when_ := "", max(int)
+		for name, p in gr.pictures do if at := shown[name]; p.tex != nil && at < when_ do oldest, when_ = name, at
+		if oldest == "" || when_ >= round - 1 do return // all of them are on screen
+		p := gr.pictures[oldest]
+		sdl.DestroyTexture(p.tex)
+		whole = true // a new picture may get the same address
+		size -= int(p.w * p.h) * 4
+		delete_key(&gr.pictures, oldest)
+		delete_key(&shown, oldest)
+		delete(oldest)
+	}
+}
+
 picture :: proc(path: string) -> (Picture, bool) {
 	if path == "" do return {}, false
-	if p, ok := gr.pictures[path]; ok do return p, p.tex != nil
+	if p, ok := gr.pictures[path]; ok {
+		if at, known := &shown[path]; known do at^ = round
+		return p, p.tex != nil
+	}
 	if gr.loads >= 3 { // a few at a time, so the window never waits
 		gr.more = true
 		return {}, false
@@ -308,7 +512,8 @@ picture :: proc(path: string) -> (Picture, bool) {
 		p.w, p.h = f32(nw), f32(nh)
 		if data != px do free(data)
 	}
-	gr.pictures[strings.clone(path)] = p
+	name := strings.clone(path)
+	gr.pictures[name], shown[name] = p, round
 	return p, p.tex != nil
 }
 

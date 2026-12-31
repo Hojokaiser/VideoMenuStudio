@@ -18,7 +18,9 @@ wake :: proc() {
 }
 
 say :: proc(s: string) {
-	app.message = strings.clone(s)
+	old := app.message
+	app.message = strings.clone(s) // s may be the old one
+	delete(old)
 	app.message_till = sdl.GetTicks() + 6000
 }
 
@@ -27,11 +29,30 @@ select :: proc(id: string) {
 	app.sel = strings.clone(id)
 }
 
+// What is chosen outlives the project it came from, so its name moves into memory that stays.
+@(private = "file")
+hold :: proc() {
+	keep :: proc(s: ^string, room: ^[64]u8) {
+		if len(s) <= len(room) && raw_data(s^) != raw_data(room[:]) do s^ = string(room[:copy(room[:], s^)])
+	}
+	@(static) room: [5][64]u8
+	keep(&app.button, &room[0])
+	keep(&test.at.id, &room[1])
+	keep(&app.picked.to.id, &room[2])
+	keep(&flow.port.node, &room[3])
+	keep(&flow.port.button, &room[4])
+}
+
+@(private = "file")
+forget_steps :: proc(list: ^[dynamic]string) {
+	for s in list do delete(s)
+	clear(list)
+}
+
 // Call before every change, so that it can be undone.
 remember :: proc() {
 	append(&app.undo, project_text(&app.p))
-	for s in app.redo do delete(s)
-	clear(&app.redo)
+	forget_steps(&app.redo)
 	if len(app.undo) > 100 {
 		delete(app.undo[0])
 		ordered_remove(&app.undo, 0)
@@ -44,6 +65,7 @@ step_back :: proc(from, to: ^[dynamic]string) {
 	edit_end(false)
 	append(to, project_text(&app.p))
 	s := pop(from)
+	hold()
 	if p, ok := project_parse(s); ok {
 		if len(p.titles) != len(app.p.titles) do flow.fitted = false // a whole flow came or went
 		app.p = p
@@ -60,14 +82,15 @@ open_project :: proc(path: string) {
 		return
 	}
 	defer delete(data)
+	hold()
 	p, ok := project_parse(string(data))
 	if !ok {
 		say(fmt.tprintf("%s is not a menu project.", filepath.base(path)))
 		return
 	}
 	app.p, app.path, app.dirty = p, strings.clone(path), false
-	clear(&app.undo)
-	clear(&app.redo)
+	forget_steps(&app.undo)
+	forget_steps(&app.redo)
 	select("")
 	if len(p.pos) == 0 do arrange(&app.p)
 	flow.fitted = false
@@ -128,6 +151,7 @@ take_answers :: proc() {
 		app.path = strings.clone(paths[0]) if filepath.ext(paths[0]) != "" else strings.concatenate({paths[0], ".menustudio"})
 		save()
 	}
+	for s in paths do delete(s)
 	clear(&app.files.paths)
 	sync.unlock(&app.files.lock)
 	sync.lock(&inbox.lock)

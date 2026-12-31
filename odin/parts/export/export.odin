@@ -181,7 +181,12 @@ read_choice :: proc() {
 listen :: proc(data: rawptr) {
 	j := (^Job)(data)
 	last: string
-	defer free_all(context.temp_allocator)
+	defer {
+		delete(last)
+		delete(j.cmd) // some of its texts are constants
+		free(j)
+		free_all(context.temp_allocator)
+	}
 	start: {
 		r, w, err := os.pipe()
 		if err != nil do break start
@@ -193,6 +198,7 @@ listen :: proc(data: rawptr) {
 			break start
 		}
 		rest := make([dynamic]u8)
+		defer delete(rest)
 		buf: [4096]u8
 		for {
 			n, e := os.read(r, buf[:])

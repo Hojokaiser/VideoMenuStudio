@@ -238,5 +238,6 @@ Registry :: struct {
 	list:                        [dynamic]Component,
 	path:                        string, // PATH as the program was started with
 	ffmpeg, ffmpeg_from, encoders: string, // "" until it was looked up; version "none" when there is no FFmpeg
+	news:                        int, // updates that wait on the Components page
 }
 registry: ^Registry

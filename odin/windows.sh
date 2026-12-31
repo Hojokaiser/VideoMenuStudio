@@ -36,7 +36,7 @@ fi
   one() {
     rm -rf "$W/windows/$1"; mkdir -p "$W/windows/$1"; cd "$W/windows/$1"
     M=-build-mode:obj; [ $1 = starter ] || M="$M -define:PART=true"
-    "$ODIN" build "$W/src/$1" -target:windows_amd64 $M -o:speed -source-code-locations:filename -use-single-module -out:$1.obj || touch failed
+    "$ODIN" build "$W/src/$1" -target:windows_amd64 $M -o:speed -microarch:x86-64 -source-code-locations:filename -use-single-module -out:$1.obj || touch failed
   }
   export -f one; export ODIN W
   printf "%s\n" "$@" | xargs -P 4 -I{} bash -c "one {}"' _ "$ODIN" "$W" "$R" $WHAT

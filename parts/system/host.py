@@ -5,6 +5,10 @@ import os
 import shutil
 import subprocess
 import tempfile
+import signal
+import threading
+import time
+import weakref
 
 from . import ROOT
 
@@ -14,7 +18,7 @@ class Changed(Exception):
 
 
 WINDOWS = os.name == "nt"
-CLEAN_ENV = None         # set by packaging/start.py: the settings other programs should start with
+CLEAN_ENV = None         # the settings other programs should start with
 # "flatpak", "appimage", "windows" or "" when run from the source folder
 PACKAGE = ("flatpak" if os.path.exists("/.flatpak-info") else
            os.environ.get("MENU_STUDIO_PACKAGE", "windows" if WINDOWS else ""))
@@ -89,6 +93,62 @@ def font_file(family, bold):
         if out:
             return out
     return ("arialbd.ttf" if bold else "arial.ttf") if WINDOWS else "DejaVuSans.ttf"
+
+
+def step_aside():
+    """Long work gets what the PC has left, so that everything else stays quick. Helpers started later follow."""
+    if WINDOWS:
+        import ctypes
+        k = ctypes.WinDLL("kernel32")
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        k.SetPriorityClass(ctypes.c_void_p(k.GetCurrentProcess()), 0x4000)      # below normal
+    else:
+        os.nice(10)
+
+
+def end_with_parent(stop, end):
+    """Ends this program when the one that started it is gone, however that happened, or when the file `stop` exists.
+    What this one started ends first. `end` is a signal handler that raises, so that everything is tidied up."""
+    real, live, over = subprocess.Popen, weakref.WeakSet(), threading.Event()
+
+    class Popen(real):
+        def __init__(self, *a, **kw):
+            if over.is_set():
+                raise OSError("The program was closed.")
+            super().__init__(*a, **kw)
+            live.add(self)
+            if over.is_set():
+                self.kill()
+    subprocess.Popen = Popen
+    signal.signal(signal.SIGTERM, end)
+    parent = os.getppid()
+    if WINDOWS:
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = ctypes.c_void_p
+        k.WaitForSingleObject.argtypes = ctypes.c_void_p, ctypes.c_uint32
+        handle = k.OpenProcess(0x100000, False, parent)                       # SYNCHRONIZE
+        gone = lambda: not handle or k.WaitForSingleObject(handle, 0) == 0
+    else:
+        gone = lambda: os.getppid() != parent
+    main = threading.main_thread().ident
+
+    def watch():
+        while not gone() and not (stop and os.path.exists(stop)):
+            time.sleep(0.25)
+        over.set()
+        last = time.monotonic() + 8
+        if WINDOWS:
+            signal.raise_signal(signal.SIGTERM)
+        else:
+            signal.pthread_kill(main, signal.SIGTERM)
+        while time.monotonic() < last or not gone():
+            for p in list(live):
+                if p.poll() is None:
+                    p.kill()
+            time.sleep(0.1)
+        os._exit(1)                    # it did not end by itself
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def vlc():

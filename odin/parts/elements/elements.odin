@@ -340,14 +340,17 @@ clip_draw :: proc(q: Item, r: Rect, alpha: f32) -> bool {
 		c.last = k
 		break
 	}
+	if .MINIMIZED in sdl.GetWindowFlags(app.win) do return false // nobody sees it move
 	if c.n > 1 do sync.atomic_store(&state.seen, sdl.GetTicks())
-	if !state.ticking { // the window sleeps when nothing happens, so somebody has to wake it for the next picture
-		state.ticking = true
-		thread.create_and_start(proc() {
-			for {
+	if c.n > 1 && !sync.atomic_load(&state.ticking) { // the window sleeps when nothing happens, so somebody has to wake it for the next picture
+		sync.atomic_store(&state.ticking, true)
+		thread.create_and_start(proc() { // until no clip was drawn for a while; the next one starts it again
+			for sdl.GetTicks() < sync.atomic_load(&state.seen) + 400 {
 				time.sleep(time.Second / CLIP_FPS)
-				if sdl.GetTicks() - sync.atomic_load(&state.seen) < 400 do wake()
+				wake()
 			}
+			sync.atomic_store(&state.ticking, false)
+			wake()
 		}, self_cleanup = true)
 	}
 	return false

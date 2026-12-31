@@ -12,6 +12,8 @@ import "core:os"
 import "core:strings"
 import "core:sync"
 import "core:thread"
+import "core:time"
+import sdl "vendor:sdl3"
 
 PLATFORM :: "windows-x64" when ODIN_OS == .Windows else "linux-x64"
 EXT :: ".dll" when ODIN_OS == .Windows else ".so"
@@ -37,6 +39,36 @@ state: struct {
 	version, from, encoders: string,
 	message:       string,
 	scroll:        f32,
+	quiet:         bool, // this look at the list was not asked for, so it says nothing
+	started:       bool,
+	full:          string, // a version of the whole program that brings what single parts cannot
+	silent:        enum {Unknown, No, Yes}, // the user wants no daily look
+}
+
+// ---------------------------------------------------------------- the daily look
+// At most once a day, when the program starts. It only gets the public list; nothing is sent along.
+@(private = "file")
+DAY :: 24 * time.Hour
+@(private = "file")
+daily :: proc() -> bool {
+	if state.silent == .Unknown do state.silent = .Yes if os.exists(in_data("no-update-check.txt")) else .No
+	return state.silent == .No
+}
+@(private = "file")
+set_daily :: proc(on: bool) {
+	if on do _ = os.remove(in_data("no-update-check.txt"))
+	else if os.write_entire_file(in_data("no-update-check.txt"), "") != nil {
+		say("This choice could not be saved. Is the disk full?")
+		return
+	}
+	state.silent = .No if on else .Yes
+}
+// Where the whole program can be downloaded: beside the update list on GitHub.
+@(private = "file")
+full_page :: proc() -> string {
+	url := address()
+	at := strings.index(url, "/releases/download/")
+	return strings.concatenate({url[:at], "/releases/latest"}, context.temp_allocator) if at > 0 && strings.has_prefix(url, "https://") else ""
 }
 
 @(private = "file")
@@ -135,22 +167,31 @@ finish :: proc(message: string, offers: []Offer = nil, files: []string = nil) {
 @(private = "file")
 in_data :: proc(name: string) -> string {return strings.concatenate({host.data_dir, "/", name}, context.temp_allocator)}
 
-check_updates :: proc() {
+check_updates :: proc() {look(false)}
+
+@(private = "file")
+look :: proc(quiet: bool) {
 	if state.busy || !allowed(address()) do return
-	state.busy, state.checked = true, true
+	state.busy, state.checked, state.quiet = true, true, quiet
 	thread.create_and_start(proc() {
 		defer free_all(context.temp_allocator)
 		file := in_data("index.json")
-		if !fetch(address(), file) {
-			finish("The update list could not be read. Are you online?")
+		read, _ := os.last_write_time_by_name(file)
+		fresh := state.quiet && time.since(read) >= 0 && time.since(read) < DAY // today's list is here already
+		if !fresh && !fetch(address(), file) {
+			finish("" if state.quiet else "The update list could not be read. Are you online?")
 			return
 		}
 		data, _ := os.read_entire_file_from_path(file, context.temp_allocator)
-		list: struct {parts, tools: []Offer}
+		list: struct {parts, tools: []Offer, app: struct {version: string}}
 		if json.unmarshal(data, &list) != nil {
-			finish("The update list is damaged.")
+			_ = os.remove(file)
+			finish("" if state.quiet else "The update list is damaged.")
 			return
 		}
+		mine, _ := os.read_entire_file_from_path(strings.concatenate({host.app_dir, "/VERSION"}, context.temp_allocator), context.temp_allocator)
+		own := strings.trim_space(string(mine))
+		full := strings.clone(list.app.version) if safe(own, "0123456789.") && safe(list.app.version, "0123456789.") && newer(list.app.version, own) && full_page() != "" else ""
 		out: [dynamic]Offer
 		for o in list.parts {
 			if o.platform != PLATFORM || o.contract != host.contract || !safe(o.version, "0123456789.") do continue
@@ -159,9 +200,9 @@ check_updates :: proc() {
 		tool: Offer
 		for o in list.tools do if o.id == "ffmpeg" && o.platform == PLATFORM && safe(o.version, "0123456789.") && own_ffmpeg() && newer(o.version, registry.ffmpeg) do tool = o
 		sync.lock(&state.lock)
-		state.tool = tool
+		state.tool, state.full = tool, full
 		sync.unlock(&state.lock)
-		finish("Everything is up to date." if len(out) == 0 && tool.id == "" else "", out[:])
+		finish("Everything is up to date." if len(out) == 0 && tool.id == "" && full == "" && !state.quiet else "", out[:])
 	}, self_cleanup = true)
 }
 
@@ -214,7 +255,13 @@ components_poll :: proc() {
 		registry.ffmpeg, registry.ffmpeg_from, registry.encoders = state.version, state.from, state.encoders
 		ui.again = true
 	}
+	registry.news = len(state.offers) + int(state.tool.version != "") + int(state.full != "")
 	sync.unlock(&state.lock)
+	if !state.started && registry.ffmpeg != "" { // its version is needed to compare
+		state.started = true
+		_, test := os.lookup_env("VMS_UPDATES", context.temp_allocator)
+		if (!script.on || test) && daily() do look(true)
+	}
 	if !state.looked {
 		state.looked = true
 		use_ffmpeg()
@@ -452,7 +499,13 @@ components_page :: proc(area: Rect) {
 	text(fmt.tprintf("FFmpeg and %d parts, %s. Each is updated on its own, without a restart.", len(host.parts), size_text(int(total))), {x, y + 28}, 14, SOFT)
 	if button("c.add", "Add part files…", {x + w - 150, y - 8, 150, 34}, tip = "Use .vmspart files you downloaded") do ask_files(.Part)
 	if allowed(address()) {
-		if !state.checked && registry.ffmpeg != "" do check_updates()
+		text("Looks for updates once a day. It only reads the public list on GitHub.", {x, y + 56}, 14, SOFT)
+		if button("c.daily", "On" if daily() else "Off", {x + w - 60, y + 41, 60, 30}, daily(), tip = "The daily look for updates") do set_daily(!daily())
+		if state.full != "" && full_page() != "" {
+			if button("c.full", fmt.tprintf("New full version %s…", state.full), {x + w - 330, y + 41, 262, 30}, tip = "Opens the download page. It also brings what single parts cannot") {
+				if !sdl.OpenURL(strings.clone_to_cstring(full_page(), context.temp_allocator)) do say(fmt.tprintf("Could not open the browser. The page is %s", full_page()))
+			}
+		}
 		size := 0
 		for o in state.offers do size += o.size
 		if len(state.offers) > 0 {
@@ -464,7 +517,8 @@ components_page :: proc(area: Rect) {
 	HEAD_H :: 48
 	tall: f32 = 20
 	for r in rows do tall += HEAD_H if r.kind == .Head else ROW_H
-	list := Rect{area.x, y + 48, area.w, area.h - 78}
+	top: f32 = 80 if allowed(address()) else 48
+	list := Rect{area.x, y + top, area.w, area.h - 30 - top}
 	if over(list) do state.scroll -= ui.wheel.y * 60
 	state.scroll = clamp(state.scroll, 0, max(0, tall - list.h))
 	v := push_view(list, {0, 0}, 1)

@@ -7,7 +7,6 @@ Every line it prints is one JSON object: {at, doing} while it works, and at the 
 """
 import json
 import os
-import signal
 import sys
 import time
 
@@ -19,17 +18,29 @@ class Stopped(Exception):
     pass
 
 
+over = False
+
+
+def ended(*_):                            # once: tidying up must not be interrupted
+    global over
+    if not over:
+        over = True
+        raise Stopped
+
+
 def tell(**what):
-    sys.stdout.buffer.write(json.dumps(what).encode() + b"\n")
-    sys.stdout.buffer.flush()
-
-
-def ended(*_):
-    raise Stopped
+    try:
+        sys.stdout.buffer.write(json.dumps(what).encode() + b"\n")
+        sys.stdout.buffer.flush()
+    except OSError:                       # the program was closed
+        ended()
 
 
 def main():
-    from menustudio import opendvd
+    from menustudio import host, opendvd
+    host.end_with_parent(rest[2] if command == "make" else "", ended)
+    if command == "make":
+        host.step_aside()
     if command == "look":
         return tell(ok=True, text="", notes=[], **opendvd.look(rest[0], rest[1]))
     last = [0.0]
@@ -39,21 +50,18 @@ def main():
         if now - last[0] > 0.08:
             last[0] = now
             if os.path.exists(rest[2]):
-                raise Stopped
+                ended()
             tell(at=max(0, min(1, part)), doing=doing)
     project, notes = opendvd.make(rest[0], rest[1], set(rest[4].split(",")), rest[3] == "new", progress)
     tell(ok=True, text="", notes=notes, project=project)
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, ended)
     try:
         main()
     except Stopped:
         tell(ok=False, text="", notes=[])
-    except BrokenPipeError:               # the program was closed
-        os._exit(1)
     except IndexError:
         tell(ok=False, text="The disc's tables are damaged or unusual, so it cannot be opened.", notes=[])
     except Exception as e:
-        tell(ok=False, text=str(e) or type(e).__name__, notes=[])
+        tell(ok=False, text="" if over else str(e) or type(e).__name__, notes=[])

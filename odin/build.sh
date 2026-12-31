@@ -21,8 +21,8 @@ flatpak run --user --no-documents-portal --filesystem="$PWD" --filesystem="$(dir
   gcc -O2 -fPIC -fno-builtin -fvisibility=hidden -c tools/compat.c -o "$W/out/compat.o"
   one() { # each in its own folder: the compiler names its working files after the package
     rm -rf "$W/out/$1"; mkdir -p "$W/out/$1"; cd "$W/out/$1"
-    if [ $1 = starter ]; then "$ODIN" build "$W/src/$1" -o:speed -source-code-locations:filename -vet-shadowing -out:starter.new "-extra-linker-flags:$W/out/compat.o"
-    else "$ODIN" build "$W/src/$1" -build-mode:shared -o:speed -source-code-locations:filename -vet-shadowing -out:$1.so "-extra-linker-flags:-s $W/out/compat.o"; fi || touch failed
+    if [ $1 = starter ]; then "$ODIN" build "$W/src/$1" -o:speed -microarch:x86-64 -source-code-locations:filename -vet-shadowing -out:starter.new "-extra-linker-flags:-s $W/out/compat.o"
+    else "$ODIN" build "$W/src/$1" -build-mode:shared -o:speed -microarch:x86-64 -source-code-locations:filename -vet-shadowing -out:$1.so "-extra-linker-flags:-s $W/out/compat.o"; fi || touch failed
   }
   export -f one; export ODIN W
   printf "%s\n" "$@" | xargs -P 4 -I{} bash -c "one {}"' _ "$ODIN" "$W" $WHAT
