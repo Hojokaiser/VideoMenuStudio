@@ -65,12 +65,12 @@ thanks_draw :: proc(area: Rect) {
 	if !credit_genuine() do return
 	n := len(says.code)
 	whole := proc(v: f32) -> f32 {return f32(int(v * gr.k + 0.5)) / gr.k} // whole dots stay sharp
-	dot := whole(3)
+	dot := whole(2)
 	side := dot * f32(n + 8) // a white edge of four dots, which phones need
 	q := Rect{whole(area.x + 20), whole(area.y + area.h - 20 - side), side, side}
 	if area.w < side + 260 || area.h < side + 150 do return
 	hot := over(q)
-	box(q, {1, 1, 1, 1} if hot else {0.72, 0.73, 0.76, 1}, 8) // soft until somebody wants it
+	box(q, {1, 1, 1, 1} if hot else {0.46, 0.47, 0.5, 1}, 6) // soft until somebody wants it
 	for row, y in says.code {
 		for x := 0; x < n; {
 			if row[x] != '1' {
@@ -86,7 +86,7 @@ thanks_draw :: proc(area: Rect) {
 		ui.cursor, ui.tip = .POINTER, "Opens the web page"
 		if ui.pressed do web(says.page)
 	}
-	x, y := q.x + side + 16, q.y + side - 40
+	x, y := q.x + side + 14, q.y + side - 36
 	if quiet_link("Downloads", {x, y}) do web(strings.concatenate({says.page, "#download"}, context.temp_allocator))
 	if quiet_link("Buy me a coffee", {x, y + 26}) do web(says.coffee)
 }

@@ -1,6 +1,6 @@
 {
  "name": "Web page",
- "version": "1.1",
+ "version": "1.2",
  "about": "The QR code on the start screen",
- "notes": "Smaller and quieter. A changed copy says so"
+ "notes": "Smaller and dimmer. It lights up when you point at it"
 }
