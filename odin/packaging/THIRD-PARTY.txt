@@ -10,6 +10,7 @@ Python   PSF-2.0   https://www.python.org
 Pillow   MIT-CMU   https://python-pillow.org
 Lato fonts   SIL Open Font License 1.1
 DejaVu fonts   Bitstream Vera licence
+PortableApps.com Installer (only the portable app's setup file)   GPL-2.0-or-later with an exception   https://portableapps.com
 
 FFmpeg and Python run as separate programs. Which builds were used, and where their source code is:
   Flatpak    the GNOME runtime from https://flathub.org

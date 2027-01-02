@@ -76,6 +76,9 @@ odin/package.sh flatpak appimage    # or only some: flatpak appimage portable in
 GNOME shows an app's icon only if it has an entry in the app grid. The Flatpak, the installer and the Store add one. For the AppImage run
 it once with `--install`, for this folder run `odin/install.sh`; `--remove` takes the entry out again.
 
+The portable app is made by the standard [PortableApps.com Installer](https://portableapps.com/apps/development/portableapps.com_installer),
+unchanged, which runs in Wine: unpack it in `~/.cache/video-menu-studio-build/parts/portableapps`. Use their newest version.
+
 The Windows version is built on Linux too: `odin/windows.sh` lets Odin make object files and links them with
 [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (set `MINGW=`) against SDL3 from MSYS2 (set `SDL=`). Every package holds the
 starter, `parts/`, `fonts/`, and, except the Flatpak, `tools/` with Python, Pillow and FFmpeg.

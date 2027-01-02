@@ -93,19 +93,29 @@ nsis() { # NSIS makes Windows programs on Linux
   NSISDIR=$([ "$m" = "$PARTS/nsis/usr/bin/makensis" ] && echo "$PARTS/nsis/usr/share/nsis" || echo /usr/share/nsis) "$m" -V2 "$@"
 }
 
-portable() { # for the PortableApps.com menu: a .paf.exe with their folder layout
+portable() { # for the PortableApps.com menu: made by the PortableApps.com Installer itself, unchanged, which runs in Wine
   windows
-  local a=$W/paf/VideoMenuStudioPortable q=$P/windows/portableapps ico=$P/windows/video-menu-studio.ico
-  local v4; v4=$(echo "$V" | awk -F. '{print $1"."$2"."$3"."$4*100+$5}')
+  local b=$W/paf; local a=$b/VideoMenuStudioPortable t=$b/tool q=$P/windows/portableapps ico=$P/windows/video-menu-studio.ico
+  local v4 f=VideoMenuStudioPortable_${V}_English.paf.exe; v4=$(echo "$V" | awk -F. '{print $1"."$2"."$3"."$4*100+$5}')
+  [ -f "$PARTS/portableapps/PortableApps.comInstaller.exe" ] || { echo "Unpack https://portableapps.com/apps/development/portableapps.com_installer in $PARTS/portableapps"; exit 1; }
   mkdir -p "$a/App/AppInfo" "$a/Other/Source"
   cp -r "$W/win" "$a/App/VideoMenuStudio"
-  sed "s/@VERSION4@/$v4/; s/@VERSION@/$V/" "$q/appinfo.ini" | sed 's/$/\r/' > "$a/App/AppInfo/appinfo.ini"
+  sed "s/@VERSION4@/$v4/; s/@VERSION@/$V/; s/$/\r/" "$q/appinfo.ini" > "$a/App/AppInfo/appinfo.ini"
+  sed 's/$/\r/' "$q/installer.ini" > "$a/App/AppInfo/installer.ini"
   python3 "$P/icons.py" --portable "$P/linux/$ID.svg" "$a/App/AppInfo"
   cp "$ico" "$a/App/AppInfo/appicon.ico"
   cp "$q/help.html" "$a/"; cp "$q/launcher.nsi" "$a/Other/Source/"
   nsis -DVERSION="$V" -DVERSION4="$v4" -DICON="$ico" -DOUT="$a/VideoMenuStudioPortable.exe" "$q/launcher.nsi"
-  nsis -DVERSION="$V" -DVERSION4="$v4" -DICON="$ico" -DSOURCE="$a" -DOUT="$DIST/VideoMenuStudioPortable_${V}_English.paf.exe" "$q/installer.nsi"
-  rm -r "$W/paf"
+  cp -r "$PARTS/portableapps" "$t"; mkdir -p "$t/Data"
+  ( unset DISPLAY WAYLAND_DISPLAY; export WINEPREFIX=$b/wine WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml,winemenubuilder.exe=d"
+    wineboot -i; wine reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d null /f
+    timeout 600 wine "$t/PortableApps.comInstaller.exe" "$(winepath -w "$a")" & n=$!
+    # without a screen its window sometimes stays open; it has finished when it takes its own files out of Other/Source again
+    while kill -0 $n 2>/dev/null; do sleep 1; [ -f "$b/$f" ] && [ ! -f "$a/Other/Source/PortableApps.comInstaller.nsi" ] && sleep 3 && break; done
+    wineboot -k; wait $n ) > "$b/log" 2>&1 || true
+  [ -f "$b/$f" ] && tail -c 300 "$t/Data/PortableApps.comInstallerLog.txt" | grep -qa 'Total size' || { cat "$b/log" "$t"/Data/*.txt; exit 1; }
+  install -m644 "$b/$f" "$DIST/$f"
+  rm -rf "$b"
 }
 
 installer() { # a normal setup program; NSIS runs on Linux
